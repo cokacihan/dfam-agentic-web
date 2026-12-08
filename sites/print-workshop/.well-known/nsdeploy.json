@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "print_workshop_assistant",
+      "front_man": "print_workshop_assistant",
+      "aliases": [
+        "print_workshop_assistant"
+      ],
+      "url": "print_workshop_assistant"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

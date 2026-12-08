@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "design_studio_assistant",
+      "front_man": "design_studio_assistant",
+      "aliases": [
+        "design_studio_assistant"
+      ],
+      "url": "design_studio_assistant"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

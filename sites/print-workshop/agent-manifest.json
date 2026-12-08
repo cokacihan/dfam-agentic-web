@@ -1,0 +1,77 @@
+{
+  "brand": "Synthetic Additive Workshop Assistant",
+  "networks": [
+    {
+      "name": "print_workshop_assistant",
+      "front_man": "print_workshop_assistant",
+      "hocon": "./print_workshop_assistant.network.json",
+      "description": "Check synthetic build-envelope printability and get clearly labeled synthetic demo quotes from bounding-box dimensions.",
+      "tags": [
+        "agentified-website",
+        "synthetic-demo"
+      ],
+      "sample_queries": [
+        "What synthetic build envelope limits and synthetic materials are supported?",
+        "Check if a 90 x 45 x 30 mm part is printable and give a synthetic quote for 2 units in synthetic_polymer_standard.",
+        "Set the calculator on the page to 120 x 80 x 40 mm in synthetic_resin_detail with quantity 3.",
+        "Can you place a real manufacturing order or configure laser power for my part?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "print_workshop_assistant",
+    "front_man": "print_workshop_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "print_workshop_assistant",
+        "front_man": "print_workshop_assistant",
+        "aliases": [
+          "print_workshop_assistant"
+        ],
+        "url": "print_workshop_assistant"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_workshop_state",
+      "evaluate_printability_quote",
+      "set_calculator_dimensions"
+    ]
+  }
+}

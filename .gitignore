@@ -1,0 +1,22 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+.venv/
+node_modules/
+*.log
+data/raw/
+tests/.tmp-*/
+
+# Local Turkish notes and instructions
+CLAUDE.md
+KURALLAR.md
+MIMARI.md
+NOTLAR*.md
+RAPOR*.md
+PLAN*.md
+OZET*.md
+*.tr.md
+
+# Pinned upstream reference and skill bundle
+vendor/

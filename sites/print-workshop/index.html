@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Synthetic Additive Workshop — Deterministic Printability &amp; Quote</title>
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="script.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container">
+        <p class="eyebrow">Open Agentic Web — Workshop Origin (Peer)</p>
+        <h1>Synthetic Additive Workshop</h1>
+        <p id="synthetic-disclaimer" class="notice">
+          All envelope limits and quotes on this site are deterministic synthetic demo calculations.
+          No real machine, laser, or manufacturing process parameters are used.
+        </p>
+      </div>
+    </header>
+
+    <main class="container layout-grid">
+      <section class="card" aria-labelledby="envelope-heading">
+        <h2 id="envelope-heading">Synthetic Build Envelope &amp; Materials</h2>
+        <p id="envelope-summary">
+          Synthetic envelope: 250 &times; 250 &times; 250 mm max, 2 mm minimum per axis, quantity 1&ndash;100.
+        </p>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Material (Synthetic)</th>
+              <th>Setup Fee</th>
+              <th>Rate / cm&sup3;</th>
+              <th>Base Lead Time</th>
+            </tr>
+          </thead>
+          <tbody id="materials-list"></tbody>
+        </table>
+      </section>
+
+      <section class="card" aria-labelledby="calculator-heading">
+        <h2 id="calculator-heading">Deterministic Printability &amp; Quote Calculator</h2>
+        <p>Works directly in the browser without any AI provider key.</p>
+        <form id="quote-form" novalidate>
+          <div class="field-row">
+            <label for="dim-x">X Size (mm)
+              <input id="dim-x" name="sizeXmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+            </label>
+            <label for="dim-y">Y Size (mm)
+              <input id="dim-y" name="sizeYmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+            </label>
+            <label for="dim-z">Z Size (mm)
+              <input id="dim-z" name="sizeZmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+            </label>
+          </div>
+          <div class="field-row">
+            <label for="material-select">Synthetic Material
+              <select id="material-select" name="materialId"></select>
+            </label>
+            <label for="quantity-input">Quantity
+              <input id="quantity-input" name="quantity" type="number" step="1" min="1" max="100" value="1" required>
+            </label>
+          </div>
+          <button id="evaluate-btn" type="submit">Evaluate Printability &amp; Synthetic Quote</button>
+          <p id="quote-error" class="error-banner" role="alert" hidden></p>
+        </form>
+
+        <div id="quote-result" class="result-panel" aria-live="polite">
+          <h3>Evaluation Output</h3>
+          <dl class="kv-list">
+            <dt>Status</dt><dd id="result-status">—</dd>
+            <dt>Dimensions (mm)</dt><dd id="result-dimensions">—</dd>
+            <dt>Bounding Box Volume</dt><dd id="result-volume">—</dd>
+            <dt>Envelope Clearance (mm)</dt><dd id="result-clearance">—</dd>
+            <dt>Synthetic Quote</dt><dd id="result-quote">—</dd>
+            <dt>Quote Label</dt><dd id="result-label">—</dd>
+          </dl>
+          <ul id="result-issues" class="issues-list"></ul>
+        </div>
+      </section>
+    </main>
+
+    <section id="assistant" class="assistant container" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask Synthetic Additive Workshop</h2>
+      <p>Ask about synthetic envelope limits, synthetic material rates, or deterministic bounding-box printability and demo quotes.</p>
+      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </body>
+</html>

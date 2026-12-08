@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "print_workshop_assistant"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

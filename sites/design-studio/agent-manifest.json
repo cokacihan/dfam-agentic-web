@@ -1,0 +1,78 @@
+{
+  "brand": "Synthetic STL Design Studio Assistant",
+  "networks": [
+    {
+      "name": "design_studio_assistant",
+      "front_man": "design_studio_assistant",
+      "hocon": "./design_studio_assistant.network.json",
+      "description": "Inspect synthetic STL bounding-box dimensions and check printability and synthetic demo quotes with the partner workshop.",
+      "tags": [
+        "agentified-website",
+        "synthetic-demo"
+      ],
+      "sample_queries": [
+        "What are the bounding-box dimensions of the currently loaded STL part?",
+        "Load the mounting_bracket_90x45x30 synthetic STL sample on the page.",
+        "Ask Synthetic Additive Workshop if the active STL bounding box is printable and what the synthetic quote is for 2 units.",
+        "Can you check wall thickness, repair non-manifold edges, or render the mesh in 3D?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "http://localhost:8081"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls the partner sites in allowed_peers after the visitor agrees."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "design_studio_assistant",
+    "front_man": "design_studio_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1d4ed8"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "design_studio_assistant",
+        "front_man": "design_studio_assistant",
+        "aliases": [
+          "design_studio_assistant"
+        ],
+        "url": "design_studio_assistant"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_design_state",
+      "select_sample_stl"
+    ]
+  }
+}

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Synthetic STL Design Studio — Deterministic Geometry &amp; Workshop Linking</title>
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="script.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container">
+        <p class="eyebrow">Open Agentic Web — Design Studio Origin (Caller)</p>
+        <h1>Synthetic STL Design Studio</h1>
+        <p class="notice">
+          Deterministic STL bounding-box inspection runs locally in your browser with zero AI keys.
+          Uses synthetic geometric test solids only.
+        </p>
+      </div>
+    </header>
+
+    <main class="container layout-grid">
+      <section class="card" aria-labelledby="loader-heading">
+        <h2 id="loader-heading">Select or Load Synthetic STL</h2>
+
+        <div class="field-group">
+          <label for="sample-select">Built-in Synthetic STL Sample
+            <select id="sample-select"></select>
+          </label>
+          <button id="load-sample-btn" type="button">Load &amp; Measure Sample</button>
+        </div>
+
+        <div class="field-group">
+          <label for="stl-file-input">Inspect Local .STL File (ASCII or Binary)
+            <input id="stl-file-input" type="file" accept=".stl">
+          </label>
+        </div>
+
+        <form id="ascii-form" novalidate>
+          <label for="ascii-name-input">Part Label
+            <input id="ascii-name-input" type="text" maxlength="80" value="Custom ASCII STL">
+          </label>
+          <label for="ascii-stl-input">Paste ASCII STL Text
+            <textarea id="ascii-stl-input" rows="5" placeholder="solid part&#10;  facet normal 0 0 1&#10;...&#10;endsolid part"></textarea>
+          </label>
+          <button id="inspect-ascii-btn" type="submit">Measure Pasted ASCII STL</button>
+        </form>
+
+        <p id="stl-error" class="error-banner" role="alert" hidden></p>
+      </section>
+
+      <section class="card" aria-labelledby="measurement-heading">
+        <h2 id="measurement-heading">Deterministic Bounding Box</h2>
+        <dl class="kv-list">
+          <dt>Active Part</dt><dd id="part-name">—</dd>
+          <dt>Source</dt><dd id="part-source">—</dd>
+          <dt>STL Format</dt><dd id="stl-format">—</dd>
+          <dt>Triangles</dt><dd id="triangle-count">—</dd>
+          <dt>Min Corner (mm)</dt><dd id="bbox-min">—</dd>
+          <dt>Max Corner (mm)</dt><dd id="bbox-max">—</dd>
+          <dt>Size X &times; Y &times; Z (mm)</dt><dd id="bbox-size">—</dd>
+        </dl>
+
+        <div id="partner-info" class="partner-box">
+          <h3>Linked Partner Workshop</h3>
+          <p>
+            When you ask the assistant about printability or a synthetic quote, it asks
+            <a id="workshop-link" href="http://localhost:8081/">Synthetic Additive Workshop</a>
+            after you approve the consent card.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <section id="assistant" class="assistant container" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask Synthetic STL Design Studio</h2>
+      <p>Switch synthetic STL samples, read exact bounding-box measurements, and ask Synthetic Additive Workshop whether the active part fits its synthetic envelope.</p>
+      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </body>
+</html>

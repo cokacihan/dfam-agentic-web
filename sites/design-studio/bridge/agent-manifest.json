@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "design_studio_assistant"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}
