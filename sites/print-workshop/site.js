@@ -1,7 +1,7 @@
 // Mounts the assistant inside the Synthetic Additive Workshop page.
 export class AssistantMount {
   static GREETING =
-    "I can check synthetic envelope limits, list synthetic demo materials, and evaluate deterministic bounding-box printability and synthetic quotes.";
+    "I can check synthetic envelope limits (250 x 250 x 250 mm), sourced open-access DfAM rules, synthetic material rates, and deterministic true-volume and orientation synthetic quotes.";
 
   static DIALOGS = {};
 

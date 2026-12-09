@@ -17,12 +17,13 @@ import { StubOption } from "../sites/design-studio/tests/stub_option.mjs";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const BUILD_SCRIPT = path.join(ROOT, "vendor/agentic-web/skills/agentify-website/scripts/build_network.mjs");
 const SERVE_SCRIPT = path.join(ROOT, "vendor/agentic-web/skills/agentify-website/scripts/serve_site.mjs");
+const CHECK_PARTNER_SCRIPT = path.join(ROOT, "vendor/agentic-web/skills/agentify-website/scripts/check_partner.mjs");
 
-async function findFreePort() {
+async function findFreePort(host = "127.0.0.1") {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(0, host, () => {
       const { port } = server.address();
       server.close(() => resolve(port));
     });
@@ -199,14 +200,18 @@ function installBridgeWindowHarness(callerOrigin) {
 let tmpRoot;
 let portA;
 let portB;
+let portC;
 let portBadPeer;
 let portLlm;
 let dirA;
 let dirB;
+let dirC;
 let dirBadPeer;
 let logB;
+let logC;
 let procA;
 let procB;
+let procC;
 let procBadPeer;
 let llmServer;
 let llmRequests = [];
@@ -216,35 +221,48 @@ let activeBridgeArgs = null;
 before(async () => {
   await mkdir(path.join(ROOT, "tests"), { recursive: true });
   tmpRoot = await mkdtemp(path.join(ROOT, "tests", ".tmp-phase2-"));
-  portA = await findFreePort();
-  portB = await findFreePort();
-  portBadPeer = await findFreePort();
-  portLlm = await findFreePort();
+  portA = await findFreePort("127.0.0.1");
+  portB = await findFreePort("127.0.0.1");
+  portC = await findFreePort("::1");
+  portBadPeer = await findFreePort("127.0.0.1");
+  portLlm = await findFreePort("127.0.0.1");
 
   dirA = path.join(tmpRoot, "design-studio");
   dirB = path.join(tmpRoot, "print-workshop");
+  dirC = path.join(tmpRoot, "precision-workshop");
   dirBadPeer = path.join(tmpRoot, "bad-peer");
-  logB = path.join(tmpRoot, "workshop-requests.jsonl");
+  logB = path.join(tmpRoot, "workshop-b-requests.jsonl");
+  logC = path.join(tmpRoot, "workshop-c-requests.jsonl");
 
   await cp(path.join(ROOT, "sites/design-studio"), dirA, { recursive: true });
   await cp(path.join(ROOT, "sites/print-workshop"), dirB, { recursive: true });
+  await cp(path.join(ROOT, "sites/precision-workshop"), dirC, { recursive: true });
 
   const originA = `http://127.0.0.1:${portA}`;
   const originB = `http://localhost:${portB}`;
+  const originC = `http://[::1]:${portC}`;
 
-  for (const rel of ["agent-manifest.json", "design_studio_assistant.hocon", "index.html"]) {
+  for (const rel of ["agent-manifest.json", "design_studio_assistant.hocon", "index.html", "partner-workshops.json"]) {
     const file = path.join(dirA, rel);
     const content = (await readFile(file, "utf8"))
       .replaceAll("http://localhost:8081", originB)
+      .replaceAll("http://[::1]:8083", originC)
       .replaceAll("http://127.0.0.1:8080", originA);
     await writeFile(file, content, "utf8");
   }
-  for (const rel of ["js/workshop-rules.js", "bridge/bridge-actions.js", "tests/agentified.test.mjs"]) {
-    const file = path.join(dirB, rel);
-    const content = (await readFile(file, "utf8"))
-      .replaceAll("http://localhost:8081", originB)
-      .replaceAll("http://127.0.0.1:8080", originA);
-    await writeFile(file, content, "utf8");
+  for (const rel of ["workshop-config.json", "bridge/bridge-actions.js", "tests/agentified.test.mjs"]) {
+    const fileB = path.join(dirB, rel);
+    await writeFile(
+      fileB,
+      (await readFile(fileB, "utf8")).replaceAll("http://localhost:8081", originB).replaceAll("http://127.0.0.1:8080", originA),
+      "utf8",
+    );
+    const fileC = path.join(dirC, rel);
+    await writeFile(
+      fileC,
+      (await readFile(fileC, "utf8")).replaceAll("http://[::1]:8083", originC).replaceAll("http://127.0.0.1:8080", originA),
+      "utf8",
+    );
   }
 
   await mkdir(dirBadPeer, { recursive: true });
@@ -261,6 +279,7 @@ before(async () => {
 
   for (const [hocon, manifest] of [
     [path.join(dirB, "print_workshop_assistant.hocon"), path.join(dirB, "agent-manifest.json")],
+    [path.join(dirC, "precision_workshop_assistant.hocon"), path.join(dirC, "agent-manifest.json")],
     [path.join(dirA, "design_studio_assistant.hocon"), path.join(dirA, "agent-manifest.json")],
   ]) {
     await new Promise((resolve, reject) => {
@@ -272,123 +291,187 @@ before(async () => {
   }
 
   llmServer = http.createServer(async (req, res) => {
-    if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) {
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "Not found" }));
-      return;
-    }
-    const chunks = [];
-    for await (const c of req) chunks.push(c);
-    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    llmRequests.push({
-      url: req.url,
-      authorization: req.headers.authorization || null,
-      model: body.model,
-      toolNames: (body.tools || []).map((t) => t.function.name),
-      messages: body.messages,
-    });
+    try {
+      if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) {
+        res.writeHead(404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Not found" }));
+        return;
+      }
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      llmRequests.push({
+        url: req.url,
+        authorization: req.headers.authorization || null,
+        model: body.model,
+        toolNames: (body.tools || []).map((t) => t.function.name),
+        messages: body.messages,
+      });
 
-    const toolNames = new Set((body.tools || []).map((t) => t.function.name));
-    const toolMsgs = body.messages.filter((m) => m.role === "tool");
+      const toolNames = new Set((body.tools || []).map((t) => t.function.name));
+      const toolMsgs = body.messages.filter((m) => m.role === "tool");
+      const textOf = (raw) => {
+        try {
+          const parsed = JSON.parse(raw);
+          return parsed.text ?? raw;
+        } catch {
+          return raw;
+        }
+      };
 
-    const isCaller = toolNames.has("print_workshop_assistant");
-    if (isCaller) {
-      if (llmMode === "decline" && toolMsgs.length === 0) {
+      const isCaller = toolNames.has("print_workshop_assistant");
+      if (isCaller) {
+        if (llmMode === "decline" && toolMsgs.length === 0) {
+          return sendSse(res, body.model, {
+            toolCalls: [{
+              id: "call_partner_1",
+              name: "print_workshop_assistant",
+              arguments: { request: "Quote 90x45x30 mm, 58.5 cm3, reliable=true, +Z_UP, overhang 0, qty 2." },
+            }],
+          });
+        }
+        if (llmMode === "decline" && toolMsgs.length > 0) {
+          return sendSse(res, body.model, {
+            content: `Partner check cancelled: ${toolMsgs[0].content}`,
+          });
+        }
+        if (llmMode === "budget" && toolMsgs.length === 0) {
+          return sendSse(res, body.model, {
+            toolCalls: [
+              { id: "call_p1", name: "print_workshop_assistant", arguments: { request: "First check 20x20x20 mm, 8 cm3." } },
+              { id: "call_p2", name: "print_workshop_assistant", arguments: { request: "Second check 30x30x30 mm, 27 cm3." } },
+            ],
+          });
+        }
+        if (llmMode === "budget" && toolMsgs.length > 0) {
+          return sendSse(res, body.model, {
+            content: toolMsgs.map((m) => m.content).join(" | "),
+          });
+        }
+        if (llmMode === "compare") {
+          if (toolMsgs.length === 0) {
+            return sendSse(res, body.model, {
+              toolCalls: [{
+                id: "call_read_design",
+                name: "website_get_design_state",
+                arguments: {},
+              }],
+            });
+          }
+          if (toolMsgs.length === 1) {
+            const state = JSON.parse(toolMsgs[0].content).result;
+            const a = state.activePart.analysis;
+            const sel = a.selectedOrientation;
+            const vol = a.volume;
+            const reqCommon = `${sel.id} ${sel.orientedSizeMm.x}x${sel.orientedSizeMm.y}x${sel.orientedSizeMm.z}mm, vol=${vol.volumeCm3}cm3 wall=${a.wallThickness.minWallThicknessMm}mm ovh=${sel.overhangAreaMm2}mm2 qty=1`;
+            assert.ok(reqCommon.length <= 140);
+            return sendSse(res, body.model, {
+              toolCalls: [
+                { id: "call_w1", name: "print_workshop_assistant", arguments: { request: reqCommon } },
+                { id: "call_w2", name: "precision_workshop_assistant", arguments: { request: reqCommon } },
+              ],
+            });
+          }
+          return sendSse(res, body.model, {
+            content: `Workshop1=${textOf(toolMsgs[1].content)} || Workshop2=${textOf(toolMsgs[2].content)}`,
+          });
+        }
+        if (toolMsgs.length === 0) {
+          return sendSse(res, body.model, {
+            toolCalls: [{
+              id: "call_read_design",
+              name: "website_get_design_state",
+              arguments: {},
+            }],
+          });
+        }
+        if (toolMsgs.length === 1) {
+          const state = JSON.parse(toolMsgs[0].content).result;
+          const a = state.activePart.analysis;
+          const sel = a.selectedOrientation;
+          const vol = a.volume;
+          activeBridgeArgs = {
+            sizeXmm: sel.orientedSizeMm.x,
+            sizeYmm: sel.orientedSizeMm.y,
+            sizeZmm: sel.orientedSizeMm.z,
+            volumeCm3: vol.volumeReliable ? vol.volumeCm3 : 0,
+            volumeReliable: vol.volumeReliable,
+            orientationId: sel.id,
+            overhangAreaMm2: sel.overhangAreaMm2,
+            materialId: "synthetic_polymer_standard",
+            quantity: llmMode === "minusZ" || llmMode === "printable" ? 2 : 1,
+          };
+          const reqText = `${sel.id} ${sel.orientedSizeMm.x}x${sel.orientedSizeMm.y}x${sel.orientedSizeMm.z}mm, vol=${activeBridgeArgs.volumeCm3}cm3 reliable=${vol.volumeReliable} ovh=${sel.overhangAreaMm2}mm2 qty=${activeBridgeArgs.quantity}`;
+          assert.ok(reqText.length <= 140, `Partner request exceeded 140 chars: ${reqText.length}`);
+          return sendSse(res, body.model, {
+            toolCalls: [{
+              id: "call_partner",
+              name: "print_workshop_assistant",
+              arguments: { request: reqText },
+            }],
+          });
+        }
+        const partnerReply = JSON.parse(toolMsgs[1].content);
         return sendSse(res, body.model, {
-          toolCalls: [{
-            id: "call_partner_1",
-            name: "print_workshop_assistant",
-            arguments: { request: "Quote 90x45x30 mm, 58.5 cm3, reliable=true, +Z_UP, overhang 0, qty 2." },
-          }],
+          content: `Synthetic Additive Workshop result: ${partnerReply.text}`,
         });
       }
-      if (llmMode === "decline" && toolMsgs.length > 0) {
-        return sendSse(res, body.model, {
-          content: `Partner check cancelled: ${toolMsgs[0].content}`,
-        });
-      }
-      if (llmMode === "budget" && toolMsgs.length === 0) {
-        return sendSse(res, body.model, {
-          toolCalls: [
-            { id: "call_p1", name: "print_workshop_assistant", arguments: { request: "First check 20x20x20 mm, 8 cm3." } },
-            { id: "call_p2", name: "print_workshop_assistant", arguments: { request: "Second check 30x30x30 mm, 27 cm3." } },
-          ],
-        });
-      }
-      if (llmMode === "budget" && toolMsgs.length > 0) {
-        return sendSse(res, body.model, {
-          content: toolMsgs.map((m) => m.content).join(" | "),
-        });
+
+      // Peer workshop agent execution (runs in caller's browser, uses bridge tools only)
+      const evalArgs = activeBridgeArgs || (() => {
+        const isPrecision = body.messages.some((m) => /Precision Workshop/i.test(String(m.content || "")));
+        return {
+          sizeXmm: 90,
+          sizeYmm: 45,
+          sizeZmm: 30,
+          volumeCm3: 58.5,
+          volumeReliable: true,
+          orientationId: "+Z_UP",
+          overhangAreaMm2: 0,
+          minWallThicknessMm: 10,
+          materialId: isPrecision ? "synthetic_fine_polymer_hf" : "synthetic_polymer_standard",
+          quantity: 1,
+        };
+      })();
+      if (llmMode === "compare") {
+        const isPrecision = body.messages.some((m) => /Precision Workshop/i.test(String(m.content || "")));
+        evalArgs.materialId = isPrecision ? "synthetic_fine_polymer_hf" : "synthetic_polymer_standard";
       }
       if (toolMsgs.length === 0) {
         return sendSse(res, body.model, {
           toolCalls: [{
-            id: "call_read_design",
-            name: "website_get_design_state",
-            arguments: {},
+            id: "call_ws_eval",
+            name: "website_evaluate_printability_quote",
+            arguments: evalArgs,
           }],
         });
       }
-      if (toolMsgs.length === 1) {
-        const state = JSON.parse(toolMsgs[0].content).result;
-        const a = state.activePart.analysis;
-        const sel = a.selectedOrientation;
-        const vol = a.volume;
-        activeBridgeArgs = {
-          sizeXmm: sel.orientedSizeMm.x,
-          sizeYmm: sel.orientedSizeMm.y,
-          sizeZmm: sel.orientedSizeMm.z,
-          volumeCm3: vol.volumeReliable ? vol.volumeCm3 : 0,
-          volumeReliable: vol.volumeReliable,
-          orientationId: sel.id,
-          overhangAreaMm2: sel.overhangAreaMm2,
-          materialId: "synthetic_polymer_standard",
-          quantity: llmMode === "minusZ" || llmMode === "printable" ? 2 : 1,
-        };
-        const reqText = `${sel.id} ${sel.orientedSizeMm.x}x${sel.orientedSizeMm.y}x${sel.orientedSizeMm.z}mm, vol=${activeBridgeArgs.volumeCm3}cm3 reliable=${vol.volumeReliable} ovh=${sel.overhangAreaMm2}mm2 qty=${activeBridgeArgs.quantity}`;
-        assert.ok(reqText.length <= 140, `Partner request exceeded 140 chars: ${reqText.length}`);
+      const evalReceipt = JSON.parse(toolMsgs[0].content).result;
+      if (evalReceipt.printable) {
+        const ruleId = evalReceipt.designRuleChecks?.minWallRule?.ruleId || "";
         return sendSse(res, body.model, {
-          toolCalls: [{
-            id: "call_partner",
-            name: "print_workshop_assistant",
-            arguments: { request: reqText },
-          }],
+          content: `Printable=true; orient=${evalReceipt.orientationId}; trueVol=${evalReceipt.trueVolumeCm3}; wallRule=${ruleId}; total=${evalReceipt.syntheticQuote.totalPriceFormatted}; label=${evalReceipt.syntheticQuote.quoteLabel}`,
         });
       }
-      const partnerReply = JSON.parse(toolMsgs[1].content);
       return sendSse(res, body.model, {
-        content: `Synthetic Additive Workshop result: ${partnerReply.text}`,
+        content: `Printable=false; quote=null; issues=${evalReceipt.issues.join("; ")}`,
       });
+    } catch (err) {
+      if (!res.headersSent) {
+        res.writeHead(500, { "Content-Type": "text/plain" });
+        res.end(String(err?.stack || err));
+      }
     }
-
-    // Peer workshop agent execution (runs in caller's browser, uses bridge tools only)
-    if (toolMsgs.length === 0) {
-      return sendSse(res, body.model, {
-        toolCalls: [{
-          id: "call_ws_eval",
-          name: "website_evaluate_printability_quote",
-          arguments: activeBridgeArgs,
-        }],
-      });
-    }
-    const evalReceipt = JSON.parse(toolMsgs[0].content).result;
-    if (evalReceipt.printable) {
-      return sendSse(res, body.model, {
-        content: `Printable=true; orient=${evalReceipt.orientationId}; trueVol=${evalReceipt.trueVolumeCm3}; total=${evalReceipt.syntheticQuote.totalPriceFormatted}; label=${evalReceipt.syntheticQuote.quoteLabel}`,
-      });
-    }
-    return sendSse(res, body.model, {
-      content: `Printable=false; quote=null; issues=${evalReceipt.issues.join("; ")}`,
-    });
   });
 
   await new Promise((resolve) => llmServer.listen(portLlm, "127.0.0.1", resolve));
 
   procA = spawn(process.execPath, [SERVE_SCRIPT, dirA, "--port", String(portA), "--open-as", "127.0.0.1"], { cwd: ROOT });
   procB = spawn(process.execPath, [SERVE_SCRIPT, dirB, "--port", String(portB), "--open-as", "localhost", "--log", logB], { cwd: ROOT });
+  procC = spawn(process.execPath, [SERVE_SCRIPT, dirC, "--host", "::1", "--port", String(portC), "--open-as", "::1", "--log", logC], { cwd: ROOT });
   procBadPeer = spawn(process.execPath, [SERVE_SCRIPT, dirBadPeer, "--port", String(portBadPeer), "--open-as", "127.0.0.1"], { cwd: ROOT });
 
-  await Promise.all([waitForServer(procA), waitForServer(procB), waitForServer(procBadPeer)]);
+  await Promise.all([waitForServer(procA), waitForServer(procB), waitForServer(procC), waitForServer(procBadPeer)]);
 
   registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -404,7 +487,7 @@ before(async () => {
 });
 
 after(async () => {
-  await Promise.all([stopProcess(procA), stopProcess(procB), stopProcess(procBadPeer)]);
+  await Promise.all([stopProcess(procA), stopProcess(procB), stopProcess(procC), stopProcess(procBadPeer)]);
   if (llmServer) {
     await new Promise((resolve) => llmServer.close(resolve));
   }
@@ -426,6 +509,9 @@ async function setupEngine(originA) {
       el._resolveLocalBridgeModule = (modRel, bridgeOrigin) => {
         if (bridgeOrigin === `http://localhost:${portB}`) {
           return path.resolve(dirB, "bridge", modRel);
+        }
+        if (bridgeOrigin === `http://[::1]:${portC}`) {
+          return path.resolve(dirC, "bridge", modRel);
         }
         return path.resolve(dirA, "bridge", modRel);
       };
@@ -622,6 +708,69 @@ test("spec section 6 fail-closed checks: invalid network, cycle, budget limit, a
     llmMode = "budget";
     const budgetRes = await engine.runTurn("Run two workshop calls in one turn");
     assert.match(budgetRes.text, /Skipped Synthetic Additive Workshop:/);
+  } finally {
+    harness.restore();
+  }
+});
+
+test("Stage 4: check_partner.mjs passes both workshops (including IPv6 [::1]) and dual-workshop comparison triggers two separate consent cards", async () => {
+  const originA = `http://127.0.0.1:${portA}`;
+  const runCheckPartner = (partnerUrl) => new Promise((resolve, reject) => {
+    const child = spawn(
+      process.execPath,
+      [CHECK_PARTNER_SCRIPT, partnerUrl, "--origin", originA],
+      { cwd: ROOT },
+    );
+    let out = "";
+    child.stdout.on("data", (d) => { out += d.toString(); });
+    child.stderr.on("data", (d) => { out += d.toString(); });
+    child.once("error", reject);
+    child.once("exit", (code) => resolve({ code, out }));
+  });
+
+  for (const partnerUrl of [
+    `http://localhost:${portB}/print_workshop_assistant`,
+    `http://[::1]:${portC}/precision_workshop_assistant`,
+  ]) {
+    const chk = await runCheckPartner(partnerUrl);
+    assert.equal(chk.code, 0, `check_partner.mjs failed for ${partnerUrl}:\n${chk.out}`);
+  }
+
+  const { engine, harness } = await setupEngine(originA);
+  try {
+    await engine.loadTop();
+    const { App } = await import(`${new URL(`file:///${path.join(dirA, "script.js").replace(/\\/g, "/")}`).href}`);
+    App.page.selectSample("mounting_bracket_90x45x30");
+    activeBridgeArgs = null;
+    llmMode = "compare";
+
+    const consents = [];
+    engine.onConsent = async (info) => {
+      consents.push(info);
+      assert.ok(info.requestText.length <= 140);
+      return "allow";
+    };
+
+    const resBoth = await engine.runTurn("Compare both workshops for this L-bracket");
+    assert.equal(consents.length, 2);
+    assert.equal(consents[0].peerOrigin, `localhost:${portB}`);
+    assert.equal(consents[1].peerOrigin, `[::1]:${portC}`);
+    assert.match(resBoth.text, /wallRule=DFAM-FFF-WALL-MIN/);
+    assert.match(resBoth.text, /wallRule=DFAM-LPBF-WALL-HYBRID/);
+    assert.match(resBoth.text, /Workshop1=.*\$20\.07/);
+    assert.match(resBoth.text, /Workshop2=.*\$46\.88/);
+
+    // Declining only Precision Workshop still completes with Synthetic Additive Workshop result
+    engine.consentDecisions = new Map();
+    const partialConsents = [];
+    engine.onConsent = async (info) => {
+      partialConsents.push(info.peerOrigin);
+      return info.peerOrigin.includes("[::1]") ? "decline" : "allow";
+    };
+    const resPartial = await engine.runTurn("Compare again");
+    assert.equal(partialConsents.length, 2);
+    assert.match(resPartial.text, /Workshop1=.*\$20\.07/);
+    assert.match(resPartial.text, /The user declined to contact \[::1\]:/);
   } finally {
     harness.restore();
   }

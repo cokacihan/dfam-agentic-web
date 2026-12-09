@@ -6,9 +6,7 @@
   --muted: #4b5d66;
   --border: #cbd5db;
   --accent: #0f766e;
-  --accent-dark: #115e59;
-  --notice-bg: #ecfdf5;
-  --notice-border: #99f6e4;
+  --accent-dark: #0f766e;
   --error-bg: #fef2f2;
   --error-fg: #991b1b;
 }
@@ -20,6 +18,33 @@ body {
   font: 16px/1.5 system-ui, -apple-system, sans-serif;
   color: var(--fg);
   background: var(--bg);
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--accent);
+  color: #ffffff;
+  padding: 10px 14px;
+  z-index: 1000;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  left: 12px;
+  top: 12px;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .container {
@@ -53,14 +78,14 @@ body {
   margin: 0;
   padding: 10px 14px;
   background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(153, 246, 228, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 8px;
   font-size: 0.94rem;
 }
 
 .layout-grid {
   display: grid;
-  grid-template-columns: 1fr 1.25fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
   gap: 20px;
 }
 
@@ -70,6 +95,7 @@ body {
 
 .table-wrap {
   overflow-x: auto;
+  max-width: 100%;
 }
 
 .card {
@@ -77,6 +103,8 @@ body {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .card h2 {
@@ -133,6 +161,7 @@ button {
 input,
 select {
   width: 100%;
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -151,7 +180,7 @@ button {
 }
 
 button:hover {
-  background: var(--accent-dark);
+  filter: brightness(0.92);
 }
 
 .error-banner {
@@ -191,6 +220,7 @@ button:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .not-measured {
@@ -217,6 +247,21 @@ button:hover {
     grid-template-columns: 1fr;
   }
   .kv-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 0 12px;
+  }
+  .site-header h1 {
+    font-size: 1.45rem;
+  }
+  .card {
+    padding: 14px;
+  }
+  .field-row {
     grid-template-columns: 1fr;
   }
 }

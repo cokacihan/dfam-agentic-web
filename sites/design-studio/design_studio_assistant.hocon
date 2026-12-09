@@ -1,11 +1,11 @@
 # Synthetic STL Design Studio assistant. Source of truth for design_studio_assistant.network.json.
 {
     "metadata": {
-        "description": "Inspect synthetic STL mesh bounds, watertightness, signed volume, BVH minimum wall thickness, support volume, synthetic layers, and 6-orientation overhangs, and check true-volume quotes with the partner workshop.",
+        "description": "Inspect synthetic STL mesh bounds, watertightness, signed volume, BVH minimum wall thickness, support volume, synthetic layers, and 6-orientation overhangs, and compare synthetic quotes across two partner workshops.",
         "sample_queries": [
             "What are the watertightness, signed volume, minimum wall thickness, and best orientation of the active STL part?",
             "Load the mounting_bracket_90x45x30 synthetic STL sample on the page.",
-            "Ask Synthetic Additive Workshop if the active STL is printable in its selected orientation and what the synthetic quote is for 2 units.",
+            "Compare synthetic printability and quotes for the active STL from Synthetic Additive Workshop and Synthetic Precision Workshop.",
             "Can you repair non-manifold edges, detect self-intersections, or generate G-code?"
         ]
     },
@@ -21,7 +21,8 @@
     },
 
     "link_labels": {
-        "http://localhost:8081/print_workshop_assistant": "Synthetic Additive Workshop"
+        "http://localhost:8081/print_workshop_assistant": "Synthetic Additive Workshop",
+        "http://[::1]:8083/precision_workshop_assistant": "Synthetic Precision Workshop"
     },
 
     "commondefs": {
@@ -83,15 +84,16 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
                 }
             },
             "instructions": """
-You are the assistant on the {site_name} website. You help visitors switch synthetic STL samples, change coordinate units or orientation, inspect mesh watertightness and signed volume, and ask the partner workshop for true-volume and orientation synthetic quotes.
+You are the assistant on the {site_name} website. You help visitors analyze synthetic STL geometry (bounds, watertightness, signed volume, BVH wall thickness, support volume, synthetic layers, 6 orientations) and compare synthetic quotes from linked partner workshops.
 {grounding_rules}
 How to work:
-- For printability or synthetic quote checks, first read the active part's selectedOrientation (id, orientedSizeMm, overhangAreaMm2) and volume (volumeCm3 or 0 if unreliable, volumeReliable) via website_get_design_state, then ask print_workshop_assistant under 140 characters with those exact values, material, and quantity. Include relevant notMeasured limits.
+- For printability or quotes, first read activePart (selectedOrientation, volume, wallThickness) via website_get_design_state, then ask print_workshop_assistant and/or precision_workshop_assistant (<140 chars each) with exact dimensions, true volume, volumeReliable, orientation, overhang, supportVolumeCm3, and minWallThicknessMm.
 {partner_rules}
 {cruse_rules}
 """,
             "tools": [
-                "http://localhost:8081/print_workshop_assistant"
+                "http://localhost:8081/print_workshop_assistant",
+                "http://[::1]:8083/precision_workshop_assistant"
             ]
         }
     ]

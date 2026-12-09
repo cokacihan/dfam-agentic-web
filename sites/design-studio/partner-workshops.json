@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "workshops": [
+    {
+      "id": "print-workshop",
+      "name": "Synthetic Additive Workshop",
+      "siteUrl": "http://localhost:8081/",
+      "networkUrl": "http://localhost:8081/print_workshop_assistant",
+      "profileSummary": "250 x 250 x 250 mm synthetic envelope, 2 mm min axis, FFF-based wall rule (>= 1.0 mm, DFAM-FFF-WALL-MIN)."
+    },
+    {
+      "id": "precision-workshop",
+      "name": "Synthetic Precision Workshop",
+      "siteUrl": "http://[::1]:8083/",
+      "networkUrl": "http://[::1]:8083/precision_workshop_assistant",
+      "profileSummary": "180 x 180 x 200 mm synthetic fine-feature envelope, 1 mm min axis, LPBF/hybrid wall rule (>= 0.4 mm, DFAM-LPBF-WALL-HYBRID)."
+    }
+  ]
+}

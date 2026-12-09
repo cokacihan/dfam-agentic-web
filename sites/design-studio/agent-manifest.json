@@ -5,7 +5,7 @@
       "name": "design_studio_assistant",
       "front_man": "design_studio_assistant",
       "hocon": "./design_studio_assistant.network.json",
-      "description": "Inspect synthetic STL mesh bounds, watertightness, signed volume, BVH minimum wall thickness, support volume, synthetic layers, and 6-orientation overhangs, and check true-volume quotes with the partner workshop.",
+      "description": "Inspect synthetic STL mesh bounds, watertightness, signed volume, BVH minimum wall thickness, support volume, synthetic layers, and 6-orientation overhangs, and compare synthetic quotes across two partner workshops.",
       "tags": [
         "agentified-website",
         "synthetic-demo"
@@ -13,7 +13,7 @@
       "sample_queries": [
         "What are the watertightness, signed volume, minimum wall thickness, and best orientation of the active STL part?",
         "Load the mounting_bracket_90x45x30 synthetic STL sample on the page.",
-        "Ask Synthetic Additive Workshop if the active STL is printable in its selected orientation and what the synthetic quote is for 2 units.",
+        "Compare synthetic printability and quotes for the active STL from Synthetic Additive Workshop and Synthetic Precision Workshop.",
         "Can you repair non-manifold edges, detect self-intersections, or generate G-code?"
       ]
     }
@@ -24,7 +24,8 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "http://localhost:8081"
+    "http://localhost:8081",
+    "http://[::1]:8083"
   ],
   "peer_policy": {
     "mode": "closed",

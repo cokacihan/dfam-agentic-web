@@ -1,7 +1,7 @@
 import { WorkshopRules } from "./js/workshop-rules.js";
 
 /**
- * Interactive controller for the Synthetic Additive Workshop page.
+ * Interactive controller for Synthetic Additive Workshop.
  *
  * Works standalone without any AI provider key, and exports App.page so site-actions.js
  * wraps the exact same deterministic operations as the manual form.
@@ -17,6 +17,7 @@ class WorkshopPage {
       volumeReliable: true,
       orientationId: "+Z_UP",
       overhangAreaMm2: 0,
+      supportVolumeCm3: 0,
       materialId: "synthetic_polymer_standard",
       quantity: 1,
     };
@@ -25,7 +26,7 @@ class WorkshopPage {
   }
 
   /**
-   * Populate static synthetic materials, orientation choices, bind form handler, and render initial state.
+   * Populate static synthetic materials, orientation choices, sourced DfAM rules, bind form handler, and render initial state.
    */
   init() {
     const materialsBody = document.getElementById("materials-list");
@@ -98,6 +99,8 @@ class WorkshopPage {
     const envelopeEl = document.getElementById("envelope-summary");
     return structuredClone({
       isSynthetic: true,
+      workshopId: WorkshopRules.WORKSHOP_CONFIG.workshopId,
+      siteTitle: WorkshopRules.PAGE_FACTS.siteTitle,
       syntheticProfileId: WorkshopRules.SYNTHETIC_PROFILE_ID,
       syntheticDisclaimer: disclaimerEl.textContent.trim() || WorkshopRules.PAGE_FACTS.syntheticDisclaimer,
       envelopeSummary: envelopeEl.textContent.trim(),
@@ -150,6 +153,7 @@ class WorkshopPage {
       volumeReliable: evaluation.volumeReliable,
       orientationId: evaluation.orientationId,
       overhangAreaMm2: evaluation.overhangAreaMm2,
+      supportVolumeCm3: evaluation.supportVolumeCm3 || 0,
       materialId: args.materialId || this.currentInputs.materialId,
       quantity: args.quantity !== undefined ? Number(args.quantity) : 1,
     };
@@ -157,7 +161,6 @@ class WorkshopPage {
     this.version += 1;
     this.clearError();
     this.syncInputsToDom();
-    this.renderDesignRules();
     this.renderEvaluation();
     return {
       ok: true,
@@ -205,7 +208,7 @@ class WorkshopPage {
   }
 
   /**
-   * Render sourced open-access DfAM rules referenced by this workshop configuration.
+   * Render sourced open-access DfAM rules referenced across the repository.
    */
   renderDesignRules() {
     const tbody = document.getElementById("design-rules-body");
@@ -248,7 +251,7 @@ class WorkshopPage {
     const ev = this.latestEvaluation;
     document.getElementById("result-status").textContent = ev.printable
       ? "PRINTABLE (within synthetic envelope, watertight volume verified)"
-      : "NOT PRINTABLE (synthetic envelope or mesh reliability check failed)";
+      : "NOT PRINTABLE (synthetic envelope, wall-rule, or mesh reliability check failed)";
     document.getElementById("result-dimensions").textContent =
       `Oriented X x Y x Z: ${ev.dimensionsMm.x} x ${ev.dimensionsMm.y} x ${ev.dimensionsMm.z} mm (build height ${ev.buildHeightMm} mm)`;
     document.getElementById("result-clearance").textContent =
@@ -261,7 +264,7 @@ class WorkshopPage {
       ? `True volume: ${ev.trueVolumeCm3} cm3 (bbox ${ev.boundingBoxVolumeCm3} cm3, volumeReliable=true)`
       : `True volume: unavailable (volumeReliable=false; bbox ${ev.boundingBoxVolumeCm3} cm3)`;
     document.getElementById("result-overhang").textContent =
-      `Overhang excl. base: ${ev.overhangAreaMm2} mm2 (${ev.overhangAreaCm2} cm2)`;
+      `Overhang excl. base: ${ev.overhangAreaMm2} mm2 (${ev.overhangAreaCm2} cm2) · Support est: ${ev.supportVolumeCm3} cm3`;
     document.getElementById("note-volume-orient").textContent = ev.notMeasured.volumeAndOrientation;
 
     if (ev.syntheticQuote) {
@@ -272,7 +275,7 @@ class WorkshopPage {
         `Unit breakdown: setup $${(b.setupCents / 100).toFixed(2)} + volume $${(b.volumeCostCents / 100).toFixed(2)} + Z-height $${(b.heightCostCents / 100).toFixed(2)} + overhang $${(b.overhangCostCents / 100).toFixed(2)} + support $${((b.supportCostCents || 0) / 100).toFixed(2)}`;
       document.getElementById("result-label").textContent = ev.syntheticQuote.quoteLabel;
     } else {
-      document.getElementById("result-quote").textContent = "Not available — envelope or mesh reliability check failed";
+      document.getElementById("result-quote").textContent = "Not available — check failed";
       document.getElementById("result-breakdown").textContent = "—";
       document.getElementById("result-label").textContent = "NO QUOTE ISSUED";
     }
@@ -294,40 +297,28 @@ class WorkshopPage {
    * Clear inline error banner without moving focus.
    */
   clearError() {
-    const errorEl = document.getElementById("quote-error");
-    errorEl.textContent = "";
-    errorEl.hidden = true;
+    const errEl = document.getElementById("quote-error");
+    errEl.textContent = "";
+    errEl.hidden = true;
     this.clearFieldValidity();
   }
 
   /**
-   * Clear custom validity messages on form inputs.
+   * Clear custom validity markers on calculator fields.
    */
   clearFieldValidity() {
-    for (const id of [
-      "dim-x",
-      "dim-y",
-      "dim-z",
-      "volume-cm3",
-      "overhang-mm2",
-      "orientation-select",
-      "material-select",
-      "quantity-input",
-    ]) {
+    for (const id of ["dim-x", "dim-y", "dim-z", "volume-cm3", "overhang-mm2", "orientation-select", "material-select", "quantity-input"]) {
       document.getElementById(id).setCustomValidity("");
     }
   }
 
   /**
-   * Show inline refusal message and focus the offending form field when triggered manually.
-   *
-   * @param {string} reason
-   * @param {string} field
+   * Display inline refusal message without modifying calculator state.
    */
   showError(reason, field) {
-    const errorEl = document.getElementById("quote-error");
-    errorEl.textContent = reason;
-    errorEl.hidden = false;
+    const errEl = document.getElementById("quote-error");
+    errEl.textContent = reason;
+    errEl.hidden = false;
     const fieldMap = {
       sizeXmm: "dim-x",
       sizeYmm: "dim-y",
@@ -338,11 +329,9 @@ class WorkshopPage {
       materialId: "material-select",
       quantity: "quantity-input",
     };
-    const targetId = fieldMap[field];
-    if (targetId) {
-      const target = document.getElementById(targetId);
-      target.setCustomValidity(reason);
-      target.focus();
+    const input = document.getElementById(fieldMap[field]);
+    if (input) {
+      input.setCustomValidity(reason);
     }
   }
 }

@@ -120,14 +120,17 @@
         </dl>
 
         <div id="partner-info" class="partner-box">
-          <h3>Linked Partner Workshop</h3>
+          <h3>Linked Partner Workshops (Consent-Gated)</h3>
           <p>
-            When you ask the assistant about printability or a synthetic quote, it sends the
-            selected orientation's dimensions, true volume (with <code>volumeReliable</code>), and
-            overhang area to
-            <a id="workshop-link" href="http://localhost:8081/">Synthetic Additive Workshop</a>
-            after you approve the consent card.
+            When you ask the assistant about printability or a synthetic quote comparison, it sends
+            only the active orientation's dimensions, true volume (<code>volumeReliable</code>),
+            overhang area, support volume, and measured min wall thickness to the chosen workshop(s)
+            after separate consent cards (CAD/STL geometry stays in this browser):
           </p>
+          <ul>
+            <li><a id="workshop-link" href="http://localhost:8081/">Synthetic Additive Workshop</a> (250 &times; 250 &times; 250 mm synthetic envelope)</li>
+            <li><a id="precision-workshop-link" href="http://[::1]:8083/">Synthetic Precision Workshop</a> (180 &times; 180 &times; 200 mm synthetic fine-feature envelope)</li>
+          </ul>
         </div>
       </section>
 

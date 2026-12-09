@@ -9,38 +9,38 @@
     <script type="module" src="site.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <header class="site-header">
       <div class="container">
         <p class="eyebrow">Open Agentic Web — Workshop Origin (Peer)</p>
         <h1>Synthetic Additive Workshop</h1>
-        <p id="synthetic-disclaimer" class="notice">
-          All envelope limits and quotes on this site are deterministic synthetic demo calculations
-          based on true mesh volume and orientation. No real machine, laser, or manufacturing process
-          parameters are used.
-        </p>
+        <p id="synthetic-disclaimer" class="notice">All envelope limits and quotes on this site are deterministic synthetic demo calculations based on true mesh volume, orientation, and support volume. DfAM design-rule citations come from sourced open-access papers. No real machine, laser, or manufacturing process parameters are used.</p>
       </div>
     </header>
 
-    <main class="container layout-grid">
+    <main id="main-content" class="container layout-grid">
       <section class="card" aria-labelledby="envelope-heading">
         <h2 id="envelope-heading">Synthetic Build Envelope &amp; Rates</h2>
         <p id="envelope-summary">
-          Synthetic envelope: 250 &times; 250 &times; 250 mm max, 2 mm minimum per axis, quantity 1&ndash;100.
+          Synthetic envelope: 250 &times; 250 &times; 250 mm max,
+          2 mm minimum per axis, quantity 1&ndash;100.
           Requires a watertight, outward-oriented mesh (<code>volumeReliable = true</code>).
         </p>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Material (Synthetic)</th>
-              <th>Setup</th>
-              <th>True Volume</th>
-              <th>Z Height</th>
-              <th>Overhang</th>
-              <th>Base Lead</th>
-            </tr>
-          </thead>
-          <tbody id="materials-list"></tbody>
-        </table>
+        <div class="table-wrap" role="region" tabindex="0" aria-label="Synthetic material rate table">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Material (Synthetic)</th>
+                <th scope="col">Setup</th>
+                <th scope="col">True Volume</th>
+                <th scope="col">Z Height</th>
+                <th scope="col">Overhang</th>
+                <th scope="col">Base Lead</th>
+              </tr>
+            </thead>
+            <tbody id="materials-list"></tbody>
+          </table>
+        </div>
       </section>
 
       <section class="card" aria-labelledby="calculator-heading">
@@ -140,8 +140,8 @@
 
     <section id="assistant" class="assistant container" aria-labelledby="assistant-heading">
       <h2 id="assistant-heading">Ask Synthetic Additive Workshop</h2>
-      <p>Ask about synthetic envelope limits, synthetic material rates, or deterministic true-volume and orientation demo quotes.</p>
-      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
+      <p>Ask about synthetic envelope limits, synthetic material rates, sourced open-access DfAM rules, or deterministic true-volume and orientation demo quotes.</p>
+      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens. Without an API key, use the deterministic calculator above directly — no scripted or fake agent replies are used.</p>
       <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
       <div id="agent-app">
         <div data-ns-slot="header"></div>

@@ -319,7 +319,21 @@ class DesignStudioPage {
    */
   getState() {
     const linkEl = document.getElementById("workshop-link");
-    const href = linkEl.getAttribute("href") || "http://localhost:8081/";
+    const precisionLinkEl = document.getElementById("precision-workshop-link");
+    const primaryHref = linkEl?.getAttribute("href") || "http://localhost:8081/";
+    const precisionHref = precisionLinkEl?.getAttribute("href") || "http://[::1]:8083/";
+    const partnerWorkshops = [
+      {
+        id: "print-workshop",
+        name: linkEl?.textContent.trim() || "Synthetic Additive Workshop",
+        url: linkEl?.href || primaryHref,
+      },
+      {
+        id: "precision-workshop",
+        name: precisionLinkEl?.textContent.trim() || "Synthetic Precision Workshop",
+        url: precisionLinkEl?.href || precisionHref,
+      },
+    ];
     return structuredClone({
       isSyntheticCatalog: true,
       selectedUnit: this.selectedUnit,
@@ -330,10 +344,8 @@ class DesignStudioPage {
       sliceStepOptionsMm: this.sliceStepOptions(),
       catalog: this.getCatalog(),
       activePart: this.activePart,
-      partnerWorkshop: {
-        name: linkEl.textContent.trim() || "Synthetic Additive Workshop",
-        url: linkEl.href || href,
-      },
+      partnerWorkshop: partnerWorkshops[0],
+      partnerWorkshops,
       version: this.version,
     });
   }

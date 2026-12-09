@@ -8,8 +8,8 @@ import { WorkshopRules } from "../js/workshop-rules.js";
  */
 class BridgeActions {
   static CALLERS = [
-    "http://127.0.0.1:8080",
-  ];
+  "http://127.0.0.1:8080"
+];
 
   static registerActions(actions) {
     actions.register(BridgeActions.readStateAction());
@@ -20,7 +20,7 @@ class BridgeActions {
     return {
       name: "get_workshop_state",
       description:
-        "Read synthetic envelope limits, synthetic materials with true-volume and orientation rates, notMeasured notes, and synthetic disclaimer. Changes nothing.",
+        "Read synthetic envelope limits, synthetic materials with true-volume and orientation rates, sourced DfAM rules, notMeasured notes, and synthetic disclaimer. Changes nothing.",
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,
@@ -36,6 +36,8 @@ class BridgeActions {
   static readState() {
     return {
       isSynthetic: true,
+      workshopId: WorkshopRules.WORKSHOP_CONFIG.workshopId,
+      siteTitle: WorkshopRules.PAGE_FACTS.siteTitle,
       syntheticProfileId: WorkshopRules.SYNTHETIC_PROFILE_ID,
       syntheticDisclaimer: WorkshopRules.PAGE_FACTS.syntheticDisclaimer,
       workshopUrl: WorkshopRules.PAGE_FACTS.workshopUrl,
@@ -55,7 +57,7 @@ class BridgeActions {
     return {
       name: "evaluate_printability_quote",
       description:
-        "Deterministically check envelope fit and mesh volume reliability, and compute an explicitly labeled synthetic demo quote from true mesh volume and orientation without changing page state.",
+        "Deterministically check envelope fit, mesh volume reliability, and sourced wall rule, and compute an explicitly labeled synthetic demo quote without changing page state.",
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,

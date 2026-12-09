@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "precision_workshop_assistant",
+      "front_man": "precision_workshop_assistant",
+      "aliases": [
+        "precision_workshop_assistant"
+      ],
+      "url": "precision_workshop_assistant"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

@@ -171,7 +171,7 @@ class DesignStudioSiteTest {
     assert.ok(instructions.includes("Do not ask the visitor to confirm an irreversible action"));
     assert.ok(!instructions.includes("When you have no website_* tools"));
     assert.equal(loaded.manifest.peer_policy.mode, "closed");
-    assert.deepEqual(loaded.manifest.allowed_peers, ["http://localhost:8081"]);
+    assert.deepEqual(loaded.manifest.allowed_peers, ["http://localhost:8081", "http://[::1]:8083"]);
 
     let callsPartner = false;
     for (const ref of front.tools || []) {

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Synthetic Precision Workshop — True-Volume &amp; Orientation Quote</title>
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="script.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <header class="site-header">
+      <div class="container">
+        <p class="eyebrow">Open Agentic Web — Precision Workshop Origin (Peer)</p>
+        <h1>Synthetic Precision Workshop</h1>
+        <p id="synthetic-disclaimer" class="notice">All envelope limits and quotes on this site are deterministic synthetic demo calculations for a tighter 180 x 180 x 200 mm fine-feature envelope based on true mesh volume, orientation, and support volume. Sourced DfAM guidelines come from open-access papers. No real machine, laser, or manufacturing process parameters are used.</p>
+      </div>
+    </header>
+
+    <main id="main-content" class="container layout-grid">
+      <section class="card" aria-labelledby="envelope-heading">
+        <h2 id="envelope-heading">Synthetic Build Envelope &amp; Rates</h2>
+        <p id="envelope-summary">
+          Synthetic envelope: 180 &times; 180 &times; 200 mm max,
+          1 mm minimum per axis, quantity 1&ndash;100.
+          Requires a watertight, outward-oriented mesh (<code>volumeReliable = true</code>).
+        </p>
+        <div class="table-wrap" role="region" tabindex="0" aria-label="Synthetic material rate table">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Material (Synthetic)</th>
+                <th scope="col">Setup</th>
+                <th scope="col">True Volume</th>
+                <th scope="col">Z Height</th>
+                <th scope="col">Overhang</th>
+                <th scope="col">Base Lead</th>
+              </tr>
+            </thead>
+            <tbody id="materials-list"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="calculator-heading">
+        <h2 id="calculator-heading">True-Volume &amp; Orientation Quote Calculator</h2>
+        <p>Works directly in the browser without any AI provider key.</p>
+        <form id="quote-form" novalidate>
+          <div class="field-row">
+            <label for="dim-x">Oriented X (mm)
+              <input id="dim-x" name="sizeXmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+            </label>
+            <label for="dim-y">Oriented Y (mm)
+              <input id="dim-y" name="sizeYmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+            </label>
+            <label for="dim-z">Build Height Z (mm)
+              <input id="dim-z" name="sizeZmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+            </label>
+          </div>
+          <div class="field-row">
+            <label for="volume-cm3">True Mesh Volume (cm&sup3;)
+              <input id="volume-cm3" name="volumeCm3" type="number" step="0.001" min="0" max="100000" value="8" required>
+            </label>
+            <label for="overhang-mm2">Overhang Excl. Base (mm&sup2;)
+              <input id="overhang-mm2" name="overhangAreaMm2" type="number" step="0.001" min="0" max="50000000" value="0" required>
+            </label>
+            <label for="orientation-select">Build Orientation
+              <select id="orientation-select" name="orientationId"></select>
+            </label>
+          </div>
+          <div class="field-row">
+            <label for="material-select">Synthetic Material
+              <select id="material-select" name="materialId"></select>
+            </label>
+            <label for="quantity-input">Quantity
+              <input id="quantity-input" name="quantity" type="number" step="1" min="1" max="100" value="1" required>
+            </label>
+            <label class="checkbox-label" for="volume-reliable">
+              <input id="volume-reliable" name="volumeReliable" type="checkbox" checked>
+              <span>Mesh volume reliable (watertight)</span>
+            </label>
+          </div>
+          <button id="evaluate-btn" type="submit">Evaluate Printability &amp; Synthetic Quote</button>
+          <p id="quote-error" class="error-banner" role="alert" hidden></p>
+        </form>
+
+        <div id="quote-result" class="result-panel" aria-live="polite">
+          <h3>Evaluation Output</h3>
+          <dl class="kv-list">
+            <dt>Status &amp; Envelope Fit</dt>
+            <dd>
+              <div id="result-status">—</div>
+              <div id="result-dimensions">—</div>
+              <div id="result-clearance">—</div>
+              <small id="note-envelope" class="not-measured">—</small>
+            </dd>
+
+            <dt>True Volume &amp; Orientation</dt>
+            <dd>
+              <div id="result-orientation">—</div>
+              <div id="result-true-volume">—</div>
+              <div id="result-overhang">—</div>
+              <small id="note-volume-orient" class="not-measured">—</small>
+            </dd>
+
+            <dt>Synthetic Quote</dt>
+            <dd>
+              <div id="result-quote">—</div>
+              <div id="result-breakdown">—</div>
+              <div id="result-rule-check">—</div>
+              <div id="result-label">—</div>
+              <small id="note-quote" class="not-measured">—</small>
+            </dd>
+          </dl>
+          <ul id="result-issues" class="issues-list"></ul>
+        </div>
+      </section>
+
+      <section class="card full-span" aria-labelledby="rules-heading">
+        <h2 id="rules-heading">Sourced Open-Access DfAM Design Rules (Loaded from JSON)</h2>
+        <p class="not-measured">Rules are loaded dynamically from <code>workshop-config.json</code> and <code>data/dfam-design-rules.json</code>. Unverified rows carry no numeric limit.</p>
+        <div class="table-wrap" role="region" tabindex="0" aria-label="Sourced DfAM design rules">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Rule ID</th>
+                <th scope="col">Feature</th>
+                <th scope="col">Process Family</th>
+                <th scope="col">Condition / Threshold</th>
+                <th scope="col">Status</th>
+                <th scope="col">Source (DOI)</th>
+              </tr>
+            </thead>
+            <tbody id="design-rules-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <section id="assistant" class="assistant container" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask Synthetic Precision Workshop</h2>
+      <p>Ask about synthetic envelope limits, synthetic material rates, sourced open-access DfAM rules, or deterministic true-volume and orientation demo quotes.</p>
+      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens. Without an API key, use the deterministic calculator above directly — no scripted or fake agent replies are used.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </body>
+</html>

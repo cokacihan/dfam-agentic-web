@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "workshopId": "precision-workshop",
+  "networkName": "precision_workshop_assistant",
+  "frontMan": "precision_workshop_assistant",
+  "syntheticProfileId": "SYNTHETIC_FINE_FEATURE_180",
+  "siteTitle": "Synthetic Precision Workshop",
+  "brand": "Synthetic Precision Workshop Assistant",
+  "eyebrow": "Open Agentic Web — Precision Workshop Origin (Peer)",
+  "themePrimary": "#9a3412",
+  "headerBg": "#27120b",
+  "eyebrowColor": "#fed7aa",
+  "workshopUrl": "http://[::1]:8083/",
+  "syntheticDisclaimer": "All envelope limits and quotes on this site are deterministic synthetic demo calculations for a tighter 180 x 180 x 200 mm fine-feature envelope based on true mesh volume, orientation, and support volume. Sourced DfAM guidelines come from open-access papers. No real machine, laser, or manufacturing process parameters are used.",
+  "envelopeLimitMm": {
+    "x": 180,
+    "y": 180,
+    "z": 200
+  },
+  "minAxisMm": 1,
+  "maxInputMm": 5000,
+  "maxOverhangMm2": 50000000,
+  "maxQuantity": 100,
+  "volumeBoundToleranceCm3": 0.05,
+  "minWallRuleId": "DFAM-LPBF-WALL-HYBRID",
+  "overhangRuleId": "DFAM-LPBF-OVERHANG-40",
+  "referencedRuleIds": [
+    "DFAM-LPBF-WALL-HYBRID",
+    "DFAM-LPBF-CYL-MIN",
+    "DFAM-LPBF-UNSUP-OVERHANG-LEN",
+    "DFAM-LPBF-GAP-MIN",
+    "DFAM-LPBF-BORE-UNSUP-MAX",
+    "DFAM-LPBF-CHANNEL-MIN",
+    "DFAM-LPBF-OVERHANG-40",
+    "DFAM-LPBF-MOVING-CLEARANCE",
+    "DFAM-SLA-ESCAPE-HOLE-UNVERIFIED"
+  ],
+  "materials": [
+    {
+      "id": "synthetic_fine_polymer_hf",
+      "name": "Synthetic Fine-Feature Polymer (Demo)",
+      "setupCents": 1200,
+      "rateCentsPerCm3": 55,
+      "heightRateCentsPerMm": 9,
+      "overhangRateCentsPerCm2": 14,
+      "supportRateCentsPerCm3": 18,
+      "baseLeadDays": 4
+    },
+    {
+      "id": "synthetic_structural_composite_demo",
+      "name": "Synthetic Structural Composite (Demo)",
+      "setupCents": 1800,
+      "rateCentsPerCm3": 82,
+      "heightRateCentsPerMm": 12,
+      "overhangRateCentsPerCm2": 20,
+      "supportRateCentsPerCm3": 24,
+      "baseLeadDays": 5
+    }
+  ],
+  "notMeasuredNotes": {
+    "envelopeFit": "Not measured: Recoater blade clearance, residual thermal stress distortion, and fixture datums are not checked.",
+    "volumeAndOrientation": "Not measured: Support lattice porosity, powder/resin removal channels, and multi-part packing are not simulated.",
+    "quote": "Not measured: Real laser power, scan speed, alloy metallurgy, post-machining labor, taxes, and shipping are not included."
+  }
+}

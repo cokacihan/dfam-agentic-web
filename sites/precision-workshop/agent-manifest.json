@@ -1,0 +1,78 @@
+{
+  "brand": "Synthetic Precision Workshop Assistant",
+  "networks": [
+    {
+      "name": "precision_workshop_assistant",
+      "front_man": "precision_workshop_assistant",
+      "hocon": "./precision_workshop_assistant.network.json",
+      "description": "Check synthetic 180 x 180 x 200 mm build-envelope printability, sourced DfAM rules, and get clearly labeled synthetic demo quotes from true mesh volume and build orientation.",
+      "tags": [
+        "agentified-website",
+        "synthetic-demo",
+        "precision-workshop"
+      ],
+      "sample_queries": [
+        "What synthetic build envelope limits, sourced DfAM rules, and synthetic true-volume rates are supported?",
+        "Check if a watertight 90 x 45 x 30 mm part (true volume 58.5 cm3, +Z_UP, 0 mm2 overhang) is printable and quote 2 units in synthetic_fine_polymer_hf.",
+        "Set the calculator on the page to 90 x 45 x 30 mm, 58.5 cm3, reliable volume, -Z_UP, 3150 mm2 overhang, synthetic_fine_polymer_hf, quantity 1.",
+        "Can you place a real manufacturing order or configure laser power for my part?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "precision_workshop_assistant",
+    "front_man": "precision_workshop_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#9a3412"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "precision_workshop_assistant",
+        "front_man": "precision_workshop_assistant",
+        "aliases": [
+          "precision_workshop_assistant"
+        ],
+        "url": "precision_workshop_assistant"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_workshop_state",
+      "evaluate_printability_quote",
+      "set_calculator_dimensions"
+    ]
+  }
+}
