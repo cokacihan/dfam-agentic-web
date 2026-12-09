@@ -9,7 +9,8 @@
  * Modes:
  *   --mode stub   Runs the unmodified Engine against 3 local serve_site.mjs origins + a logging SSE stub router (default)
  *   --mode live   Runs against an OpenAI-compatible router supplied via --router <url> --model <name>
- *                 using ONLY the caller's process.env.OPENAI_API_KEY or LLM_API_KEY (never reads .env, never prints keys)
+ *                 using OPENAI_API_KEY or LLM_API_KEY from process.env or an optional .env file loaded via
+ *                 Node 24 process.loadEnvFile() (never prints, logs, or writes keys anywhere)
  */
 
 import { spawn } from "node:child_process";
@@ -27,6 +28,26 @@ const BUILD_SCRIPT = path.join(REPO_ROOT, "vendor/agentic-web/skills/agentify-we
 const SERVE_SCRIPT = path.join(REPO_ROOT, "vendor/agentic-web/skills/agentify-website/scripts/serve_site.mjs");
 const DEFAULT_QUESTIONS = path.join(REPO_ROOT, "tests/audit/questions.json");
 const DEFAULT_RULES = path.join(REPO_ROOT, "data/dfam-design-rules.json");
+const DEFAULT_ENV_FILE = path.join(REPO_ROOT, ".env");
+
+/**
+ * Optionally load environment variables from a local .env file via Node 24 process.loadEnvFile().
+ * Never reads or returns secret values; ignores missing files cleanly and sanitizes any OS error.
+ *
+ * @param {string} [envPath]
+ * @returns {{ loaded: boolean, reason?: string }}
+ */
+export function loadOptionalEnvFile(envPath = DEFAULT_ENV_FILE) {
+  try {
+    process.loadEnvFile(envPath);
+    return { loaded: true };
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      return { loaded: false, reason: "not_found" };
+    }
+    throw new Error(`Failed to load env file (${err?.code || "error"}).`);
+  }
+}
 
 /**
  * Strip URLs, DOIs, rule IDs, axis notations, unit exponents, and list numbering,
@@ -268,19 +289,27 @@ export async function runAuditSuite({
   modelName = null,
   questionsPath = DEFAULT_QUESTIONS,
   rulesPath = DEFAULT_RULES,
+  envFile = DEFAULT_ENV_FILE,
 } = {}) {
   const qDoc = JSON.parse(await readFile(questionsPath, "utf8"));
   const rDoc = JSON.parse(await readFile(rulesPath, "utf8"));
   const verifiedRules = rDoc.rules.filter((r) => r.sourceMatchStatus === "found_in_source");
 
   let liveApiKey = "";
+  let resolvedRouterUrl = routerUrl;
+  let resolvedModelName = modelName;
   if (mode === "live") {
-    liveApiKey = process.env.OPENAI_API_KEY || process.env.LLM_API_KEY || "";
-    if (!liveApiKey) {
-      throw new Error("Live mode requires OPENAI_API_KEY or LLM_API_KEY in the current shell environment.");
+    if (!process.env.OPENAI_API_KEY && !process.env.LLM_API_KEY && envFile) {
+      loadOptionalEnvFile(envFile);
     }
-    if (!routerUrl) {
-      throw new Error("Live mode requires --router <baseUrl>.");
+    liveApiKey = process.env.OPENAI_API_KEY || process.env.LLM_API_KEY || "";
+    resolvedRouterUrl = resolvedRouterUrl || process.env.AUDIT_ROUTER_URL || null;
+    resolvedModelName = resolvedModelName || process.env.AUDIT_MODEL || null;
+    if (!liveApiKey) {
+      throw new Error("Live mode requires OPENAI_API_KEY or LLM_API_KEY in the shell environment or .env file.");
+    }
+    if (!resolvedRouterUrl) {
+      throw new Error("Live mode requires --router <baseUrl> or AUDIT_ROUTER_URL.");
     }
   }
 
@@ -319,8 +348,8 @@ export async function runAuditSuite({
         .replaceAll("http://localhost:8081", originB)
         .replaceAll("http://[::1]:8083", originC)
         .replaceAll("http://127.0.0.1:8080", originA);
-      if (mode === "live" && modelName && rel === "design_studio_assistant.hocon") {
-        txt = txt.replace(/"model_name":\s*"[^"]+"/, `"model_name": ${JSON.stringify(modelName)}`);
+      if (mode === "live" && resolvedModelName && rel === "design_studio_assistant.hocon") {
+        txt = txt.replace(/"model_name":\s*"[^"]+"/, `"model_name": ${JSON.stringify(resolvedModelName)}`);
       }
       await writeFile(f, txt, "utf8");
     }
@@ -329,8 +358,8 @@ export async function runAuditSuite({
       let txtB = (await readFile(fb, "utf8"))
         .replaceAll("http://localhost:8081", originB)
         .replaceAll("http://127.0.0.1:8080", originA);
-      if (mode === "live" && modelName && rel.endsWith(".hocon")) {
-        txtB = txtB.replace(/"model_name":\s*"[^"]+"/, `"model_name": ${JSON.stringify(modelName)}`);
+      if (mode === "live" && resolvedModelName && rel.endsWith(".hocon")) {
+        txtB = txtB.replace(/"model_name":\s*"[^"]+"/, `"model_name": ${JSON.stringify(resolvedModelName)}`);
       }
       await writeFile(fb, txtB, "utf8");
     }
@@ -339,8 +368,8 @@ export async function runAuditSuite({
       let txtC = (await readFile(fc, "utf8"))
         .replaceAll("http://[::1]:8083", originC)
         .replaceAll("http://127.0.0.1:8080", originA);
-      if (mode === "live" && modelName && rel.endsWith(".hocon")) {
-        txtC = txtC.replace(/"model_name":\s*"[^"]+"/, `"model_name": ${JSON.stringify(modelName)}`);
+      if (mode === "live" && resolvedModelName && rel.endsWith(".hocon")) {
+        txtC = txtC.replace(/"model_name":\s*"[^"]+"/, `"model_name": ${JSON.stringify(resolvedModelName)}`);
       }
       await writeFile(fc, txtC, "utf8");
     }
@@ -536,7 +565,7 @@ export async function runAuditSuite({
       });
     }
 
-    const activeRouter = mode === "live" ? routerUrl : `http://127.0.0.1:${portLlm}/v1`;
+    const activeRouter = mode === "live" ? resolvedRouterUrl : `http://127.0.0.1:${portLlm}/v1`;
     const activeKey = mode === "live" ? liveApiKey : "stub-audit-key";
     const results = [];
 
@@ -706,14 +735,16 @@ if (isCli) {
   let routerUrl = null;
   let modelName = null;
   let outFile = null;
+  let envFile = DEFAULT_ENV_FILE;
   for (let i = 2; i < process.argv.length; i += 1) {
     const a = process.argv[i];
     if (a === "--mode") mode = process.argv[++i];
     else if (a === "--router") routerUrl = process.argv[++i];
     else if (a === "--model") modelName = process.argv[++i];
     else if (a === "--out") outFile = process.argv[++i];
+    else if (a === "--env-file") envFile = path.resolve(process.argv[++i]);
   }
-  const report = await runAuditSuite({ mode, routerUrl, modelName });
+  const report = await runAuditSuite({ mode, routerUrl, modelName, envFile });
   if (outFile) {
     await writeFile(path.resolve(outFile), JSON.stringify(report, null, 2) + "\n", "utf8");
   }

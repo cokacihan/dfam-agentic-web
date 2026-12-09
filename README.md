@@ -104,8 +104,8 @@ node scripts/verify_rule_sources.mjs
 # 5. Run 8-question agent behavior audit in deterministic stub mode
 node scripts/audit_agent_behavior.mjs --mode stub
 
-# Optional (user-invoked with own key in shell env; never commit keys):
-# $env:OPENAI_API_KEY="..."; node scripts/audit_agent_behavior.mjs --mode live --router https://api.otari.ai/api/v1 --model alibaba/qwen3.8-flash
+# Optional (user-invoked with own key in shell env OR gitignored .env loaded via Node 24 process.loadEnvFile; never printed/committed):
+# node scripts/audit_agent_behavior.mjs --mode live --router https://api.otari.ai/api/v1 --model alibaba/qwen3.8-flash
 ```
 
 ## Production HTTPS Deployment Workflow

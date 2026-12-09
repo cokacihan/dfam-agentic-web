@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { auditReply, extractNumericClaims, runAuditSuite } from "../scripts/audit_agent_behavior.mjs";
+import { auditReply, extractNumericClaims, loadOptionalEnvFile, runAuditSuite } from "../scripts/audit_agent_behavior.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -78,5 +78,37 @@ test("Stage 5: Full 8-question fixed benchmark audit passes in deterministic stu
   for (const r of report.results) {
     assert.equal(r.passed, true, `${r.questionId} failed`);
     assert.ok(r.modelCallsRecorded >= 2, `${r.questionId} should record tool call + final turn`);
+  }
+});
+
+test("Stage 5: loadOptionalEnvFile uses Node 24 process.loadEnvFile safely and .env.example declares key names", async () => {
+  const exampleEnv = await readFile(path.join(ROOT, ".env.example"), "utf8");
+  assert.match(exampleEnv, /^OPENAI_API_KEY=/m);
+  assert.match(exampleEnv, /^LLM_API_KEY=/m);
+
+  const missing = loadOptionalEnvFile(path.join(ROOT, "tests", "nonexistent-audit-test.env"));
+  assert.deepEqual(missing, { loaded: false, reason: "not_found" });
+
+  const tmpDir = await mkdtemp(path.join(ROOT, "tests", ".tmp-env-test-"));
+  const testVarA = "__AUDIT_SYNTHETIC_ENV_A__";
+  const testVarB = "__AUDIT_SYNTHETIC_ENV_B__";
+  const prevA = process.env[testVarA];
+  const prevB = process.env[testVarB];
+  try {
+    process.env[testVarA] = "shell-existing-value";
+    delete process.env[testVarB];
+    const tmpEnvPath = path.join(tmpDir, ".env.synthetic");
+    await writeFile(tmpEnvPath, `${testVarA}=from-file\n${testVarB}=loaded-synthetic-value\n`, "utf8");
+
+    const res = loadOptionalEnvFile(tmpEnvPath);
+    assert.deepEqual(res, { loaded: true });
+    assert.equal(process.env[testVarA], "shell-existing-value");
+    assert.equal(process.env[testVarB], "loaded-synthetic-value");
+  } finally {
+    if (prevA === undefined) delete process.env[testVarA];
+    else process.env[testVarA] = prevA;
+    if (prevB === undefined) delete process.env[testVarB];
+    else process.env[testVarB] = prevB;
+    await rm(tmpDir, { recursive: true, force: true });
   }
 });
