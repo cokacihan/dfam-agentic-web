@@ -1,5 +1,22 @@
 # Synthetic STL Design Studio & Multi-Workshop Open Agentic Web System
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Node 24](https://img.shields.io/badge/node-24-339933.svg)
+![Spec: Agentic Web MVP 0.3](https://img.shields.io/badge/spec-Agentic%20Web%20MVP%200.3-444.svg)
+
+**Try it (static sites, no account needed):**
+[Design Studio](https://dfam-design-studio.pages.dev) · [Additive Workshop](https://dfam-print-workshop.pages.dev) · [Precision Workshop](https://dfam-precision-workshop.pages.dev)
+
+![Additive Workshop](docs/images/print-workshop.png)
+
+## At a glance
+
+- **Your CAD never leaves the tab.** STL files are analysed in a Web Worker in the browser: bounds, watertightness, signed volume, wall thickness, overhang and six build orientations, with explicit "not measured" limits.
+- **Sourced rules, not guesses.** 17 DfAM limits are matched verbatim to open-access papers (DOI, evidence type, scope); one rule stays marked `not_retrieved` and carries no number.
+- **Agents that ask first.** Three origins talk to each other as an open agentic web; every cross-origin call needs a consent card, and the quotes are labelled synthetic demo quotes.
+- **Measured behaviour.** A [live audit](docs/live-audit-2026-12-09.md) with a real model passed 3/3 runs (24/24 questions) after failures were found and fixed; the history of failed runs is included. Three runs and one small model are a stability indication, not a guarantee.
+- **Honest scope.** All data and prices are synthetic; no real machine, process or commercial offer is implied (see [Limitations](docs/LIMITATIONS.md)).
+
 Three linked, static, open agentic websites built in plain ES-module JavaScript and Node.js 24 strictly conforming to the [Worldwide Agentic Web MVP Spec (Profile 0.3)](https://github.com/cognizant-ai-labs/agentic-web/blob/84e1350dca109f7d7da204ea9e4535e332b974ab/docs/worldwide_agentic_web_mvp_spec.md) and the official `agentify-website` skill.
 
 - **Origin A — Synthetic STL Design Studio** (`sites/design-studio/`, local URL `http://127.0.0.1:8080`, network `design_studio_assistant`):

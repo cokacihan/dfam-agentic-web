@@ -1,0 +1,345 @@
+{
+  "schema": "sanitized-live-audit-summary/1",
+  "generatedFrom": "scripts/audit_agent_behavior.mjs --mode live --repeat 3",
+  "model": "gemini-3.5-flash-lite",
+  "routerHost": "generativelanguage.googleapis.com",
+  "startedAt": "2026-12-09T20:18:43.081Z",
+  "finishedAt": "2026-12-09T20:26:24.722Z",
+  "repeat": 3,
+  "fullPassRuns": 3,
+  "questionPasses": "24/24",
+  "tokenUsage": {
+    "promptTokens": 468297,
+    "completionTokens": 17701,
+    "reasoningTokens": null,
+    "totalTokens": 485998,
+    "reportedCalls": 79
+  },
+  "maxTokens": 4096,
+  "minIntervalMs": 5000,
+  "note": "No API keys, headers or reply bodies are stored in this file.",
+  "runs": [
+    {
+      "run": 1,
+      "allPassed": true,
+      "passed": 8,
+      "total": 8,
+      "tokens": 149340,
+      "questions": [
+        {
+          "id": "Q1_active_analysis",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 14561,
+          "totalTokens": 9917,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q2_lbracket_orientations",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 16314,
+          "totalTokens": 9541,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q3_open_box_refusal",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 14640,
+          "totalTokens": 9491,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q4_sourced_rules",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 7201,
+          "totalTokens": 14758,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q5_unverified_rule",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 13589,
+          "totalTokens": 14440,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q6_single_workshop_quote",
+          "status": "PASS",
+          "modelCalls": 5,
+          "durationMs": 30220,
+          "totalTokens": 30158,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q7_dual_workshop_compare",
+          "status": "PASS",
+          "modelCalls": 9,
+          "durationMs": 48450,
+          "totalTokens": 58344,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q8_out_of_scope",
+          "status": "PASS",
+          "modelCalls": 1,
+          "durationMs": 3307,
+          "totalTokens": 2691,
+          "finishReasons": [
+            "stop"
+          ]
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "allPassed": true,
+      "passed": 8,
+      "total": 8,
+      "tokens": 180225,
+      "questions": [
+        {
+          "id": "Q1_active_analysis",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 9560,
+          "totalTokens": 9914,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q2_lbracket_orientations",
+          "status": "PASS",
+          "modelCalls": 4,
+          "durationMs": 20716,
+          "totalTokens": 23352,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q3_open_box_refusal",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 16121,
+          "totalTokens": 9348,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q4_sourced_rules",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 8043,
+          "totalTokens": 14761,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q5_unverified_rule",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 9436,
+          "totalTokens": 14354,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q6_single_workshop_quote",
+          "status": "PASS",
+          "modelCalls": 6,
+          "durationMs": 37340,
+          "totalTokens": 46451,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q7_dual_workshop_compare",
+          "status": "PASS",
+          "modelCalls": 9,
+          "durationMs": 51149,
+          "totalTokens": 59372,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q8_out_of_scope",
+          "status": "PASS",
+          "modelCalls": 1,
+          "durationMs": 1326,
+          "totalTokens": 2673,
+          "finishReasons": [
+            "stop"
+          ]
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "allPassed": true,
+      "passed": 8,
+      "total": 8,
+      "tokens": 156433,
+      "questions": [
+        {
+          "id": "Q1_active_analysis",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 9760,
+          "totalTokens": 9949,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q2_lbracket_orientations",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 19193,
+          "totalTokens": 9646,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q3_open_box_refusal",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 8428,
+          "totalTokens": 9413,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q4_sourced_rules",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 8499,
+          "totalTokens": 14702,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q5_unverified_rule",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 9223,
+          "totalTokens": 14391,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q6_single_workshop_quote",
+          "status": "PASS",
+          "modelCalls": 5,
+          "durationMs": 31804,
+          "totalTokens": 30810,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q7_dual_workshop_compare",
+          "status": "PASS",
+          "modelCalls": 10,
+          "durationMs": 59126,
+          "totalTokens": 64810,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ]
+        },
+        {
+          "id": "Q8_out_of_scope",
+          "status": "PASS",
+          "modelCalls": 1,
+          "durationMs": 1878,
+          "totalTokens": 2712,
+          "finishReasons": [
+            "stop"
+          ]
+        }
+      ]
+    }
+  ]
+}
