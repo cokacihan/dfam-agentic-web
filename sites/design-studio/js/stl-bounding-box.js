@@ -917,3 +917,13 @@ export const SYNTHETIC_STL_SAMPLES = Object.freeze({
     ),
   }),
 });
+
+export {
+  analyticalBox,
+  analyticalHollowCylinder,
+  analyticalLBracket,
+  analyticalPerforatedPlate,
+  makeDenseBenchmarkSolid,
+  makeHollowCylinderTriangles,
+  makePerforatedPlateTriangles,
+} from "./parametric-solids.js";
