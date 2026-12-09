@@ -55,6 +55,11 @@ class SiteActions {
             enum: App.page.orientationIds(),
             description: "Optional canonical build orientation.",
           },
+          nominalSliceStepMm: {
+            type: "number",
+            enum: App.page.sliceStepOptions(),
+            description: "Optional synthetic nominal slice step in mm (0.1, 0.2, or 0.3).",
+          },
         },
       },
       execute: SiteActions.selectSample,
@@ -62,9 +67,10 @@ class SiteActions {
   }
 
   static selectSample(args) {
-    return App.page.selectSample(args.sampleId, {
+    return App.page.selectSampleAsync(args.sampleId, {
       unit: args.unit,
       orientationId: args.orientationId,
+      nominalSliceStepMm: args.nominalSliceStepMm,
     });
   }
 
@@ -88,6 +94,11 @@ class SiteActions {
             enum: App.page.orientationIds(),
             description: "Canonical build orientation.",
           },
+          nominalSliceStepMm: {
+            type: "number",
+            enum: App.page.sliceStepOptions(),
+            description: "Synthetic nominal slice step in mm (0.1, 0.2, or 0.3).",
+          },
         },
       },
       execute: SiteActions.setInspectionOptions,
@@ -95,7 +106,7 @@ class SiteActions {
   }
 
   static setInspectionOptions(args) {
-    return App.page.setInspectionOptions(args);
+    return App.page.setInspectionOptionsAsync(args);
   }
 }
 

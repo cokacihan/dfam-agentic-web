@@ -16,12 +16,19 @@ node scripts/generate_validation.mjs
 | Box (40x30x20 mm) | Surface Area | 5200.000 | 5200.000 | +0.000 | 0.0000% | mm^2 |
 | Box (40x30x20 mm) | +Z_UP Overhang Area | 0.000 | 0.000 | +0.000 | 0.0000% | mm^2 |
 | Box (40x30x20 mm) | +Z_UP Base Contact Area | 1200.000 | 1200.000 | +0.000 | 0.0000% | mm^2 |
+| Box (40x30x20 mm) | Min Wall Thickness (BVH) | 20.000 | 20.000 | +0.000 | 0.0000% | mm |
+| Box (40x30x20 mm) | +Z_UP Support Volume | 0.000 | 0.000 | +0.000 | 0.0000% | mm^3 |
+| Box (40x30x20 mm) | +Z_UP Layer Count (0.2 mm step) | 100.000 | 100.000 | +0.000 | 0.0000% | layers |
 | Hollow Cylinder (Ro=20, Ri=14, H=30, N=64) | Volume (vs Smooth) | 19226.547 | 19195.677 | -30.870 | 0.1606% | mm^3 |
 | Hollow Cylinder (Ro=20, Ri=14, H=30, N=64) | Volume (vs N-gon Exact) | 19195.677 | 19195.677 | +0.000 | 0.0000% | mm^3 |
 | Hollow Cylinder (Ro=20, Ri=14, H=30, N=64) | Surface Area (vs Smooth) | 7690.619 | 7685.987 | -4.632 | 0.0602% | mm^2 |
 | Hollow Cylinder (Ro=20, Ri=14, H=30, N=64) | Surface Area (vs N-gon Exact) | 7685.987 | 7685.987 | -0.000 | 0.0000% | mm^2 |
 | Hollow Cylinder (Ro=20, Ri=14, H=30, N=64) | +Z_UP Overhang Area | 0.000 | 0.000 | +0.000 | 0.0000% | mm^2 |
 | Hollow Cylinder (Ro=20, Ri=14, H=30, N=64) | +Z_UP Base Contact (vs Smooth) | 640.885 | 639.856 | -1.029 | 0.1605% | mm^2 |
+| Hollow Cylinder (Ro=20, Ri=14, H=30, N=64) | Min Wall Thickness (vs Smooth Ro-Ri) | 6.000 | 5.993 | -0.007 | 0.1167% | mm |
+| Hollow Cylinder (Ro=20, Ri=14, H=30, N=64) | Min Wall Thickness (vs N-gon Exact) | 5.993 | 5.993 | +0.000 | 0.0038% | mm |
+| Hollow Cylinder (Ro=20, Ri=14, H=30, N=64) | +Z_UP Support Volume | 0.000 | 0.000 | +0.000 | 0.0000% | mm^3 |
+| Hollow Cylinder (Ro=20, Ri=14, H=30, N=64) | +Z_UP Layer Count (0.2 mm step) | 150.000 | 150.000 | +0.000 | 0.0000% | layers |
 | Perforated Plate (50x50x6, R=8, N=64) | Volume (vs Smooth) | 13793.628 | 13795.565 | +1.937 | 0.0140% | mm^3 |
 | Perforated Plate (50x50x6, R=8, N=64) | Volume (vs N-gon Exact) | 13795.565 | 13795.565 | -0.000 | 0.0000% | mm^3 |
 | Perforated Plate (50x50x6, R=8, N=64) | Surface Area (vs Smooth) | 6099.469 | 6099.994 | +0.525 | 0.0086% | mm^2 |
@@ -29,6 +36,8 @@ node scripts/generate_validation.mjs
 | Perforated Plate (50x50x6, R=8, N=64) | +Z_UP Base Contact (vs Smooth) | 2298.938 | 2299.261 | +0.323 | 0.0140% | mm^2 |
 | Perforated Plate (50x50x6, R=8, N=64) | +X_UP Bore Overhang (vs Smooth) | 75.398 | 75.368 | -0.030 | 0.0401% | mm^2 |
 | Perforated Plate (50x50x6, R=8, N=64) | +X_UP Base Contact | 300.000 | 300.000 | +0.000 | 0.0000% | mm^2 |
+| Perforated Plate (50x50x6, R=8, N=64) | Min Wall Thickness (BVH) | 6.000 | 6.000 | +0.000 | 0.0000% | mm |
+| Perforated Plate (50x50x6, R=8, N=64) | +X_UP Bore Support Vol (vs Smooth) | 987.186 | 986.217 | -0.969 | 0.0981% | mm^3 |
 | Conformal L-Bracket (90x45x30 mm) | Volume | 58500.000 | 58500.000 | +0.000 | 0.0000% | mm^3 |
 | Conformal L-Bracket (90x45x30 mm) | Surface Area | 13400.000 | 13400.000 | +0.000 | 0.0000% | mm^2 |
 | Conformal L-Bracket (90x45x30 mm) | +Z_UP Overhang Area | 0.000 | 0.000 | +0.000 | 0.0000% | mm^2 |
@@ -37,6 +46,11 @@ node scripts/generate_validation.mjs
 | Conformal L-Bracket (90x45x30 mm) | -Z_UP Base Contact | 900.000 | 900.000 | +0.000 | 0.0000% | mm^2 |
 | Conformal L-Bracket (90x45x30 mm) | -X_UP Overhang Area | 900.000 | 900.000 | +0.000 | 0.0000% | mm^2 |
 | Conformal L-Bracket (90x45x30 mm) | -X_UP Base Contact | 450.000 | 450.000 | +0.000 | 0.0000% | mm^2 |
+| Conformal L-Bracket (90x45x30 mm) | Min Wall Thickness (BVH) | 10.000 | 10.000 | +0.000 | 0.0000% | mm |
+| Conformal L-Bracket (90x45x30 mm) | +Z_UP Support Volume | 0.000 | 0.000 | +0.000 | 0.0000% | mm^3 |
+| Conformal L-Bracket (90x45x30 mm) | -Z_UP Support Volume | 63000.000 | 63000.000 | +0.000 | 0.0000% | mm^3 |
+| Conformal L-Bracket (90x45x30 mm) | -X_UP Support Volume | 63000.000 | 63000.000 | +0.000 | 0.0000% | mm^3 |
+| Conformal L-Bracket (90x45x30 mm) | +Z_UP Layer Count (0.2 mm step) | 150.000 | 150.000 | +0.000 | 0.0000% | layers |
 
 ## 2. Polygonal Discretization Convergence (Hollow Cylinder Ro=20, Ri=14, H=30 mm)
 
@@ -72,6 +86,6 @@ Because STL approximates smooth cylinders with inscribed N-gons, smooth analytic
 - Benchmark solid: Watertight 12,500-segment hollow cylinder (**100,000 triangles**, Binary STL 4.77 MB)
 - Watertight / edge pairs matched: `true` (`150,000` edge pairs)
 - Volume reliable: `true` (Measured `62831.850` mm^3 vs N-gon exact `62831.850` mm^3, error `0.00000%`)
-- Measured execution durations (3 runs): 362.39 ms, 324.83 ms, 379.88 ms
-- Summary latency: **min 324.83 ms**, **median 362.39 ms**, **max 379.88 ms**
-- Peak V8 heap delta observed during parse + analysis: `56.87 MB`
+- Measured execution durations (3 runs): 616.00 ms, 482.55 ms, 544.90 ms
+- Summary latency: **min 482.55 ms**, **median 544.90 ms**, **max 616.00 ms**
+- Peak V8 heap delta observed during parse + analysis: `46.09 MB`

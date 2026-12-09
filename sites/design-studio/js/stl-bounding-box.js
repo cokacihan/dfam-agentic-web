@@ -13,6 +13,15 @@
  * Contains no proprietary CAD data and no real machine, laser, or process parameters.
  */
 
+import {
+  ADVANCED_ANALYSIS_THRESHOLDS,
+  ADVANCED_NOT_MEASURED_NOTES,
+  buildTriangleBvh,
+  computeMinimumWallThickness,
+  computeOrientationSupportVolume,
+  computeSyntheticLayerCount,
+} from "./stl-advanced-analysis.js";
+
 const round3 = (value) => Number(value.toFixed(3));
 
 /**
@@ -134,11 +143,14 @@ export const CANONICAL_ORIENTATIONS = Object.freeze([
 
 export const STL_NOT_MEASURED_NOTES = Object.freeze({
   mesh: "Not measured: NURBS chordal deviation, surface roughness, and vertex normal smoothing are not measured.",
-  unitsAndBounds: "Not measured: Embedded CAD file units (STL carries none), minimum wall thickness, and GD&T tolerances are not measured.",
+  unitsAndBounds: "Not measured: Embedded CAD file units (STL carries none) and GD&T tolerances are not measured.",
   watertightness: "Not measured: Triangle-triangle self-intersections, internal voids, and disconnected nested shells are not detected by edge matching.",
   volume: "Not measured: Slicer infill percentage, internal support lattices, and thermal shrinkage mass changes are not measured.",
-  overhang: "Not measured: Support tower volume, horizontal bridge span limits, and local overhang curling are not simulated.",
+  overhang: "Not measured: Horizontal bridge span limits, local thermal curling, and support removal accessibility are not simulated.",
   orientations: "Not measured: Non-90-degree rotations, anisotropic layer strength, and bed adhesion peel forces are not evaluated.",
+  wallThickness: ADVANCED_NOT_MEASURED_NOTES.wallThickness,
+  supportVolume: ADVANCED_NOT_MEASURED_NOTES.supportVolume,
+  layerCount: ADVANCED_NOT_MEASURED_NOTES.layerCount,
 });
 
 /**
@@ -570,6 +582,20 @@ export function analyzeStlGeometry(stlInput, options = {}) {
     };
   }
 
+  const nominalSliceStepMm = options.nominalSliceStepMm === undefined
+    ? ADVANCED_ANALYSIS_THRESHOLDS.DEFAULT_NOMINAL_SLICE_STEP_MM
+    : Number(options.nominalSliceStepMm);
+  if (
+    !Number.isFinite(nominalSliceStepMm)
+    || !ADVANCED_ANALYSIS_THRESHOLDS.SUPPORTED_SLICE_STEPS_MM.some((s) => Math.abs(s - nominalSliceStepMm) < 1e-6)
+  ) {
+    return {
+      ok: false,
+      reason: `Unsupported synthetic slice step "${options.nominalSliceStepMm}". Choose ${ADVANCED_ANALYSIS_THRESHOLDS.SUPPORTED_SLICE_STEPS_MM.join(", ")} mm.`,
+      field: "nominalSliceStepMm",
+    };
+  }
+
   const maxTriangles = options.maxTriangles ?? STL_THRESHOLDS.MAX_TRIANGLES;
   const parsed = parseStlTriangles(stlInput, maxTriangles);
   if (!parsed.ok) {
@@ -745,7 +771,18 @@ export function analyzeStlGeometry(stlInput, options = {}) {
     volumeReliabilityReason = "Unreliable: signed mesh volume is near zero.";
   }
 
-  // Six-orientation comparison: overhang area excluding build plate.
+  // Build triangle BVH for wall-thickness ray casting and per-orientation support clipping.
+  const bvh = buildTriangleBvh(coordsMm, validTriFlags, triangleCount);
+  const wallThickness = computeMinimumWallThickness({
+    coordsMm,
+    validTriFlags,
+    validTriNormals,
+    triangleCount,
+    volumeReliable,
+    bvh,
+  });
+
+  // Six-orientation comparison: overhang area excluding build plate, support volume, and synthetic layers.
   const overhangDotCutoff = -(STL_THRESHOLDS.OVERHANG_COS_THRESHOLD + STL_THRESHOLDS.OVERHANG_COS_EPS);
   const plateTol = STL_THRESHOLDS.BUILD_PLATE_TOLERANCE_MM;
 
@@ -789,6 +826,19 @@ export function analyzeStlGeometry(stlInput, options = {}) {
       y: round3(mappedSize.y),
       z: round3(mappedSize.z),
     };
+    const support = computeOrientationSupportVolume({
+      coordsMm,
+      validTriFlags,
+      validTriNormals,
+      validTriAreas,
+      triangleCount,
+      upVector: orient.upVector,
+      minProj,
+      overhangDotCutoff,
+      plateToleranceMm: plateTol,
+      bvh,
+    });
+    const layerCount = computeSyntheticLayerCount(mappedSize.z, nominalSliceStepMm);
 
     return {
       id: orient.id,
@@ -796,11 +846,16 @@ export function analyzeStlGeometry(stlInput, options = {}) {
       canonicalIndex,
       orientedSizeMm,
       buildHeightMm: orientedSizeMm.z,
+      layerCount,
       overhangAreaMm2: round3(overhangAreaMm2Acc),
       overhangAreaCm2: round3(overhangAreaMm2Acc / 100),
       baseContactAreaMm2: round3(baseContactAreaMm2Acc),
       baseContactAreaCm2: round3(baseContactAreaMm2Acc / 100),
       overhangTriangleCount,
+      supportVolumeMm3: support.supportVolumeMm3,
+      supportVolumeCm3: support.supportVolumeCm3,
+      plateSupportVolumeCm3: support.plateSupportVolumeCm3,
+      partToPartSupportVolumeCm3: support.partToPartSupportVolumeCm3,
     };
   });
 
@@ -855,6 +910,10 @@ export function analyzeStlGeometry(stlInput, options = {}) {
       volumeCm3: volumeReliable ? signedVolumeCm3 : null,
       boundingBoxVolumeCm3: round3((exactSizeX * exactSizeY * exactSizeZ) / 1000),
     },
+    wallThickness,
+    nominalSliceStepMm,
+    isSyntheticSliceStep: true,
+    layerCount: selectedOrientation.layerCount,
     recommendedOrientationId,
     selectedOrientationId: activeOrientationId,
     selectedOrientation,
@@ -865,6 +924,9 @@ export function analyzeStlGeometry(stlInput, options = {}) {
       degenerateAreaEpsMm2: STL_THRESHOLDS.DEGENERATE_AREA_EPS_MM2,
       overhangMaxAngleDeg: STL_THRESHOLDS.OVERHANG_MAX_ANGLE_DEG,
       buildPlateToleranceMm: STL_THRESHOLDS.BUILD_PLATE_TOLERANCE_MM,
+      maxWallRaySamples: ADVANCED_ANALYSIS_THRESHOLDS.MAX_WALL_RAY_SAMPLES,
+      oppositeNormalToleranceDeg: ADVANCED_ANALYSIS_THRESHOLDS.OPPOSITE_NORMAL_TOLERANCE_DEG,
+      defaultNominalSliceStepMm: ADVANCED_ANALYSIS_THRESHOLDS.DEFAULT_NOMINAL_SLICE_STEP_MM,
     },
     notMeasured: { ...STL_NOT_MEASURED_NOTES },
   };
@@ -918,6 +980,7 @@ export const SYNTHETIC_STL_SAMPLES = Object.freeze({
   }),
 });
 
+export { ADVANCED_ANALYSIS_THRESHOLDS } from "./stl-advanced-analysis.js";
 export {
   analyticalBox,
   analyticalHollowCylinder,

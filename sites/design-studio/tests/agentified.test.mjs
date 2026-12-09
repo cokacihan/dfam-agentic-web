@@ -145,7 +145,10 @@ class DesignStudioSiteTest {
   }
 
   static assertSingleLineNotMeasuredNotes(notesObj) {
-    assert.ok(notesObj && Object.keys(notesObj).length === 6);
+    assert.ok(notesObj && Object.keys(notesObj).length === 9);
+    for (const key of ["mesh", "unitsAndBounds", "watertightness", "volume", "overhang", "orientations", "wallThickness", "supportVolume", "layerCount"]) {
+      assert.ok(Object.hasOwn(notesObj, key), `Missing notMeasured.${key}`);
+    }
     for (const [key, note] of Object.entries(notesObj)) {
       assert.equal(typeof note, "string", `${key} note must be a string`);
       assert.ok(note.startsWith("Not measured:"), `${key} note must start with "Not measured:"`);

@@ -227,6 +227,9 @@ export function runValidationSuite() {
   rows.push(errorRow(boxRef.name, "Surface Area", boxRef.surfaceAreaMm2, boxZ.surfaceAreaMm2, "mm^2"));
   rows.push(errorRow(boxRef.name, "+Z_UP Overhang Area", boxRef.orientations["+Z_UP"].overhangAreaMm2, boxZ.selectedOrientation.overhangAreaMm2, "mm^2"));
   rows.push(errorRow(boxRef.name, "+Z_UP Base Contact Area", boxRef.orientations["+Z_UP"].baseContactAreaMm2, boxZ.selectedOrientation.baseContactAreaMm2, "mm^2"));
+  rows.push(errorRow(boxRef.name, "Min Wall Thickness (BVH)", boxRef.minWallThicknessMm, boxZ.wallThickness.minWallThicknessMm, "mm"));
+  rows.push(errorRow(boxRef.name, "+Z_UP Support Volume", boxRef.orientations["+Z_UP"].supportVolumeMm3, boxZ.selectedOrientation.supportVolumeMm3, "mm^3"));
+  rows.push(errorRow(boxRef.name, "+Z_UP Layer Count (0.2 mm step)", 100, boxZ.selectedOrientation.layerCount, "layers"));
 
   // 2. Hollow Cylinder (Ro=20, Ri=14, H=30) at N=32, 64, 128
   for (const segs of [32, 64, 128]) {
@@ -253,6 +256,10 @@ export function runValidationSuite() {
       rows.push(errorRow(cylRef.name, "Surface Area (vs N-gon Exact)", cylRef.surfaceAreaPolyMm2, cylRes.surfaceAreaMm2, "mm^2"));
       rows.push(errorRow(cylRef.name, "+Z_UP Overhang Area", 0, cylRes.selectedOrientation.overhangAreaMm2, "mm^2"));
       rows.push(errorRow(cylRef.name, "+Z_UP Base Contact (vs Smooth)", cylRef.orientations["+Z_UP"].baseContactAreaMm2, cylRes.selectedOrientation.baseContactAreaMm2, "mm^2"));
+      rows.push(errorRow(cylRef.name, "Min Wall Thickness (vs Smooth Ro-Ri)", cylRef.minWallThicknessMm, cylRes.wallThickness.minWallThicknessMm, "mm"));
+      rows.push(errorRow(cylRef.name, "Min Wall Thickness (vs N-gon Exact)", cylRef.minWallThicknessPolyMm, cylRes.wallThickness.minWallThicknessMm, "mm"));
+      rows.push(errorRow(cylRef.name, "+Z_UP Support Volume", 0, cylRes.selectedOrientation.supportVolumeMm3, "mm^3"));
+      rows.push(errorRow(cylRef.name, "+Z_UP Layer Count (0.2 mm step)", 150, cylRes.selectedOrientation.layerCount, "layers"));
     }
   }
 
@@ -269,6 +276,8 @@ export function runValidationSuite() {
   rows.push(errorRow(plateRef.name, "+Z_UP Base Contact (vs Smooth)", plateRef.orientations["+Z_UP"].baseContactAreaMm2, plateZ.selectedOrientation.baseContactAreaMm2, "mm^2"));
   rows.push(errorRow(plateRef.name, "+X_UP Bore Overhang (vs Smooth)", plateRef.orientations["+X_UP"].overhangAreaMm2, plateX.selectedOrientation.overhangAreaMm2, "mm^2"));
   rows.push(errorRow(plateRef.name, "+X_UP Base Contact", plateRef.orientations["+X_UP"].baseContactAreaMm2, plateX.selectedOrientation.baseContactAreaMm2, "mm^2"));
+  rows.push(errorRow(plateRef.name, "Min Wall Thickness (BVH)", plateRef.minWallThicknessMm, plateZ.wallThickness.minWallThicknessMm, "mm"));
+  rows.push(errorRow(plateRef.name, "+X_UP Bore Support Vol (vs Smooth)", plateRef.orientations["+X_UP"].supportVolumeMm3, plateX.selectedOrientation.supportVolumeMm3, "mm^3"));
 
   // 4. Conformal L-Bracket (90 x 45 x 30 mm)
   const bracketTris = makeWatertightLBracketTriangles();
@@ -285,6 +294,11 @@ export function runValidationSuite() {
   rows.push(errorRow(bracketRef.name, "-Z_UP Base Contact", bracketRef.orientations["-Z_UP"].baseContactAreaMm2, brMinusZ.selectedOrientation.baseContactAreaMm2, "mm^2"));
   rows.push(errorRow(bracketRef.name, "-X_UP Overhang Area", bracketRef.orientations["-X_UP"].overhangAreaMm2, brMinusX.selectedOrientation.overhangAreaMm2, "mm^2"));
   rows.push(errorRow(bracketRef.name, "-X_UP Base Contact", bracketRef.orientations["-X_UP"].baseContactAreaMm2, brMinusX.selectedOrientation.baseContactAreaMm2, "mm^2"));
+  rows.push(errorRow(bracketRef.name, "Min Wall Thickness (BVH)", bracketRef.minWallThicknessMm, brPlusZ.wallThickness.minWallThicknessMm, "mm"));
+  rows.push(errorRow(bracketRef.name, "+Z_UP Support Volume", bracketRef.orientations["+Z_UP"].supportVolumeMm3, brPlusZ.selectedOrientation.supportVolumeMm3, "mm^3"));
+  rows.push(errorRow(bracketRef.name, "-Z_UP Support Volume", bracketRef.orientations["-Z_UP"].supportVolumeMm3, brMinusZ.selectedOrientation.supportVolumeMm3, "mm^3"));
+  rows.push(errorRow(bracketRef.name, "-X_UP Support Volume", bracketRef.orientations["-X_UP"].supportVolumeMm3, brMinusX.selectedOrientation.supportVolumeMm3, "mm^3"));
+  rows.push(errorRow(bracketRef.name, "+Z_UP Layer Count (0.2 mm step)", 150, brPlusZ.selectedOrientation.layerCount, "layers"));
 
   // 5. Malformed Input Tests
   const malformedResults = makeMalformedCases().map((tc) => {

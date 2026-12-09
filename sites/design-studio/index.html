@@ -39,6 +39,9 @@
           <label for="orientation-select">Build Orientation
             <select id="orientation-select"></select>
           </label>
+          <label for="slice-step-select">Synthetic Nominal Slice Step
+            <select id="slice-step-select"></select>
+          </label>
         </div>
 
         <div class="field-group">
@@ -57,6 +60,7 @@
           <button id="inspect-ascii-btn" type="submit">Analyze Pasted ASCII STL</button>
         </form>
 
+        <p id="worker-status" class="not-measured" role="status">Analyzer ready (runs in Web Worker when supported).</p>
         <p id="stl-error" class="error-banner" role="alert" hidden></p>
       </section>
 
@@ -94,12 +98,24 @@
             <small id="note-volume" class="not-measured">—</small>
           </dd>
 
-          <dt>Selected Orientation Overhang</dt>
+          <dt>Minimum Wall Thickness (BVH)</dt>
+          <dd>
+            <div id="wall-thickness-status">—</div>
+            <div id="wall-thickness-meta">—</div>
+            <small id="wall-thickness-error-bound" class="not-measured">—</small>
+            <small id="note-wall-thickness" class="not-measured">—</small>
+          </dd>
+
+          <dt>Selected Orientation Overhang &amp; Support</dt>
           <dd>
             <div id="selected-orientation-summary">—</div>
             <div id="overhang-area">—</div>
             <div id="base-contact-area">—</div>
+            <div id="support-volume">—</div>
+            <div id="layer-count-summary">—</div>
             <small id="note-overhang" class="not-measured">—</small>
+            <small id="note-support-volume" class="not-measured">—</small>
+            <small id="note-layer-count" class="not-measured">—</small>
           </dd>
         </dl>
 
@@ -136,8 +152,10 @@
                 <th>Orientation</th>
                 <th>Oriented X &times; Y &times; Z (mm)</th>
                 <th>Z Height (mm)</th>
+                <th>Synthetic Layers</th>
                 <th>Base Contact (mm&sup2;)</th>
                 <th>Overhang Excl. Base (mm&sup2;)</th>
+                <th>Est. Support Vol (cm&sup3;)</th>
                 <th>Status</th>
               </tr>
             </thead>
