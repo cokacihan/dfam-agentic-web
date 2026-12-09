@@ -45,7 +45,7 @@
           ]
         }
       },
-      "instructions": "\nYou are the assistant on the {site_name} website. You help visitors analyze synthetic STL geometry (bounds, watertightness, signed volume, BVH wall thickness, support volume, synthetic layers, 6 orientations) and compare synthetic quotes from linked partner workshops.\n{grounding_rules}\nHow to work:\n- For printability or quotes, first read activePart (selectedOrientation, volume, wallThickness) via website_get_design_state, then ask print_workshop_assistant and/or precision_workshop_assistant (<140 chars each) with exact dimensions, true volume, volumeReliable, orientation, overhang, supportVolumeCm3, and minWallThicknessMm.\n{partner_rules}\n{cruse_rules}\n",
+      "instructions": "\nYou are the assistant on {site_name}. Help visitors inspect synthetic STL geometry (bounds, watertightness, volume, BVH wall thickness, support volume, synthetic layers, 6 orientations) and compare synthetic workshop quotes.\n{grounding_rules}\nHow to work:\n- Before calling print_workshop_assistant or precision_workshop_assistant, read activePart via website_get_design_state (run select_sample/options first if missing). Put compact XxYxZ mm, vol, rel, orientation, overhang, wall, material, and qty inside the <=135-char request (e.g. \"90x45x30mm vol=58.5cm3 rel=true +Z_UP ovh=0mm2 wall=10mm mat=synthetic_polymer_standard qty=2\").\n- If a partner call returns an error, DO NOT retry that partner in the same turn; report the error plainly.\n{partner_rules}\n{cruse_rules}\n",
       "tools": [
         "http://localhost:8081/print_workshop_assistant",
         "http://[::1]:8083/precision_workshop_assistant"

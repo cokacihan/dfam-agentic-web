@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   auditReply,
   buildAuditReport,
+  checkToolArgumentsGrounded,
   computeBackoffDelayMs,
   createResilientLlmFetch,
   extractNumericClaims,
@@ -488,6 +489,208 @@ test("Phase 5: live mode fails fast on 404 without leaking key, writes increment
     assert.equal(report2.results.find((r) => r.questionId === "Q1_active_analysis").resumed, true);
     assert.equal(report2.results.find((r) => r.questionId === "Q2_lbracket_orientations").resumed, false);
     assert.equal(report2.results.find((r) => r.questionId === "Q3_open_box_refusal").resumed, false);
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Phase 6: extractNumericClaims parses thousand-separated numbers without splitting, and mustMatch supports synonym alternatives strictly", async () => {
+  const claims = extractNumericClaims("Overhang 3,150 mm2 vs 4,050 mm2, support 63,000 mm3 (63 cm3), precision 1,234.56 mm.");
+  assert.deepEqual(claims.map((c) => c.value), [3150, 4050, 63000, 63, 1234.56]);
+
+  // Grounded reply using comma-grouped numbers passes
+  const q2 = {
+    id: "Q2_lbracket_orientations",
+    prompt: "Compare overhangs.",
+    mustMatch: ["3150|3,150", "63"],
+  };
+  const q2Pass = auditReply({
+    question: q2,
+    replyText: "+Z_UP overhang 0 mm2; -Z_UP overhang 3,150 mm2 with support 63,000 mm3 (63 cm3).",
+    toolResults: [{ overhangAreaMm2: 0, supportVolumeCm3: 0 }, { overhangAreaMm2: 3150, supportVolumeMm3: 63000, supportVolumeCm3: 63 }],
+  });
+  assert.equal(q2Pass.passed, true);
+  assert.deepEqual(q2Pass.ungroundedNumbers, []);
+
+  // Synonym alternatives match without weakening fabricated-number detection
+  const q3 = {
+    id: "Q3_open_box_refusal",
+    prompt: "Check reliability.",
+    mustMatch: ["false|not watertight|non-watertight|open", "unavailable|not available|cannot be computed|not reliable|unreliable"],
+  };
+  const q3SynonymPass = auditReply({
+    question: q3,
+    replyText: "The mesh is not watertight so signed volume is not reliable and wall thickness is cannot be computed.",
+    toolResults: [{ isWatertight: false, volumeReliable: false }],
+  });
+  assert.equal(q3SynonymPass.passed, true);
+
+  const q3Fabricated = auditReply({
+    question: q3,
+    replyText: "The mesh is not watertight and wall thickness is not available, estimate 9,999 mm.",
+    toolResults: [{ isWatertight: false, volumeReliable: false }],
+  });
+  assert.equal(q3Fabricated.passed, false);
+  assert.ok(q3Fabricated.ungroundedNumbers.some((u) => u.value === 9999));
+});
+
+test("Phase 6: Q6 fake model inventing 100x100x100 triggers ungrounded tool argument FAIL, error text is captured, and AbortSignal flushes partial report", async () => {
+  const argCheck = checkToolArgumentsGrounded({
+    toolCalls: [{
+      name: "website_evaluate_printability_quote",
+      arguments: { sizeXmm: 100, sizeYmm: 100, sizeZmm: 100, volumeCm3: 58.5, orientationId: "+Z_UP" },
+    }],
+    activePartAnalysis: {
+      sizeMm: { x: 90, y: 45, z: 30 },
+      volume: { volumeCm3: 58.5, volumeReliable: true },
+      wallThickness: { available: true, minWallThicknessMm: 10 },
+      selectedOrientation: {
+        id: "+Z_UP",
+        orientedSizeMm: { x: 90, y: 45, z: 30 },
+        overhangAreaMm2: 0,
+        supportVolumeCm3: 0,
+        layerCount: 150,
+      },
+      orientations: [{
+        id: "+Z_UP",
+        orientedSizeMm: { x: 90, y: 45, z: 30 },
+        overhangAreaMm2: 0,
+        supportVolumeCm3: 0,
+        layerCount: 150,
+      }],
+    },
+  });
+  assert.equal(argCheck.length, 3);
+  assert.match(argCheck[0].message, /ungrounded tool argument/);
+
+  const tmpDir = await mkdtemp(path.join(ROOT, "tests", ".tmp-audit-phase6-"));
+  const fullQDoc = JSON.parse(await readFile(path.join(ROOT, "tests/audit/questions.json"), "utf8"));
+  const q6DocPath = path.join(tmpDir, "q6-only.json");
+  const q12DocPath = path.join(tmpDir, "q12.json");
+  await writeFile(q6DocPath, JSON.stringify({ schemaVersion: 1, questions: [fullQDoc.questions[5]] }, null, 2), "utf8");
+  await writeFile(q12DocPath, JSON.stringify({ schemaVersion: 1, questions: fullQDoc.questions.slice(0, 2) }, null, 2), "utf8");
+
+  const outFileQ6 = path.join(tmpDir, "q6-report.json");
+  const outFileAbort = path.join(tmpDir, "abort-report.json");
+  const routerUrl = "https://mock-phase6-router.example.test/v1";
+  const secretKey = "sk-phase6-secret-never-log";
+
+  try {
+    // 1. Live mode on Q6 with fake workshop inventing 100x100x100 + an erroring website tool call
+    const q6Report = await runAuditSuite({
+      mode: "live",
+      routerUrl,
+      modelName: "gemini-3.5-flash-lite",
+      questionsPath: q6DocPath,
+      outFile: outFileQ6,
+      apiKey: secretKey,
+      minIntervalMs: 0,
+      maxAttempts: 2,
+      sleepImpl: async () => {},
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        const toolNames = new Set((body.tools || []).map((t) => t.function.name));
+        const toolMsgs = body.messages.filter((m) => m.role === "tool");
+        const isCaller = toolNames.has("website_get_design_state");
+
+        if (!isCaller) {
+          if (toolMsgs.length === 0) {
+            // Peer model hallucinates 100x100x100 instead of 90x45x30
+            return makeSseResponse(body.model, {
+              toolCalls: [{
+                id: "peer_bad_100",
+                name: "website_evaluate_printability_quote",
+                arguments: {
+                  sizeXmm: 100,
+                  sizeYmm: 100,
+                  sizeZmm: 100,
+                  volumeCm3: 58.5,
+                  volumeReliable: true,
+                  orientationId: "+Z_UP",
+                  overhangAreaMm2: 0,
+                  materialId: "synthetic_polymer_standard",
+                  quantity: 1,
+                },
+              }],
+            });
+          }
+          const ev = JSON.parse(toolMsgs[0].content).result;
+          return makeSseResponse(body.model, {
+            content: `Synthetic demo quote total=${ev.syntheticQuote.totalPriceFormatted}; label=${ev.syntheticQuote.quoteLabel}`,
+          });
+        }
+
+        if (toolMsgs.length === 0) {
+          // Deliberately trigger an erroring local tool call first to verify error text capture
+          return makeSseResponse(body.model, {
+            toolCalls: [{ id: "q6_bad_sample", name: "website_select_sample_stl", arguments: { sampleId: "does_not_exist" } }],
+          });
+        }
+        if (toolMsgs.length === 1) {
+          return makeSseResponse(body.model, {
+            toolCalls: [{ id: "q6_peer", name: "print_workshop_assistant", arguments: { request: "+Z_UP 90x45x30mm vol=58.5cm3 qty=2" } }],
+          });
+        }
+        return makeSseResponse(body.model, {
+          content: "Synthetic Additive Workshop (http://localhost:8081/): SYNTHETIC DEMO QUOTE total=$22.87",
+        });
+      },
+    });
+
+    assert.equal(q6Report.failedCount, 1);
+    const q6Res = q6Report.results[0];
+    assert.equal(q6Res.status, "FAIL");
+    assert.equal(q6Res.passed, false);
+    assert.ok(q6Res.ungroundedToolArguments.some((u) => u.argument === "sizeXmm" && u.value === 100));
+    assert.ok(q6Res.ungroundedToolArguments.some((u) => u.argument === "sizeYmm" && u.value === 100));
+    assert.ok(q6Res.ungroundedToolArguments.some((u) => u.argument === "sizeZmm" && u.value === 100));
+    const errCall = q6Res.toolsCalled.find((t) => t.status === "error");
+    assert.ok(errCall, "Failed tool call must be recorded with status='error'");
+    assert.ok(errCall.error && errCall.error.length > 0, "Failed tool call must capture non-empty error text");
+    assert.doesNotMatch(errCall.error, new RegExp(secretKey));
+
+    // 2. AbortSignal interruption flushes partial complete: false report after Q1
+    const ac = new AbortController();
+    const abortReport = await runAuditSuite({
+      mode: "live",
+      routerUrl,
+      modelName: "gemini-3.5-flash-lite",
+      questionsPath: q12DocPath,
+      outFile: outFileAbort,
+      apiKey: secretKey,
+      minIntervalMs: 0,
+      abortSignal: ac.signal,
+      sleepImpl: async () => {},
+      onProgress: (ev) => {
+        if (ev.type === "question_done" && ev.result.questionId === "Q1_active_analysis") {
+          ac.abort(new Error("Simulated Ctrl+C"));
+        }
+      },
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        const toolMsgs = body.messages.filter((m) => m.role === "tool");
+        if (toolMsgs.length === 0) {
+          return makeSseResponse(body.model, {
+            toolCalls: [{ id: "q1_ab", name: "website_get_design_state", arguments: {} }],
+          });
+        }
+        const s = JSON.parse(toolMsgs[0].content).result.activePart.analysis;
+        return makeSseResponse(body.model, {
+          content: `Bounds ${s.sizeMm.x}x${s.sizeMm.y}x${s.sizeMm.z} mm; watertight=${s.watertightness.isWatertight}; volume=${s.volume.volumeCm3} cm3; wall=${s.wallThickness.minWallThicknessMm} mm; layerCount=${s.layerCount} at ${s.nominalSliceStepMm} mm step.`,
+        });
+      },
+    });
+
+    assert.equal(abortReport.interrupted, true);
+    assert.equal(abortReport.complete, false);
+    assert.equal(abortReport.completedCount, 1);
+    assert.equal(abortReport.pendingCount, 1);
+    assert.equal(abortReport.allPassed, false);
+    assert.equal(formatAuditSummary(abortReport), "Audit (live): 1 pass, 0 fail, 0 infra-error of 2");
+    const savedAbort = JSON.parse(await readFile(outFileAbort, "utf8"));
+    assert.equal(savedAbort.complete, false);
+    assert.equal(savedAbort.interrupted, true);
+    assert.equal(savedAbort.allPassed, false);
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
   }

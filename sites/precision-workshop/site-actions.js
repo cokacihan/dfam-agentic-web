@@ -20,29 +20,29 @@ class SiteActions {
           type: "number",
           minimum: 0.001,
           maximum: 5000,
-          description: "Oriented X size in millimeters.",
+          description: "Oriented X size in millimeters (REQUIRED; never guess or assume defaults).",
         },
         sizeYmm: {
           type: "number",
           minimum: 0.001,
           maximum: 5000,
-          description: "Oriented Y size in millimeters.",
+          description: "Oriented Y size in millimeters (REQUIRED; never guess or assume defaults).",
         },
         sizeZmm: {
           type: "number",
           minimum: 0.001,
           maximum: 5000,
-          description: "Oriented Z build height in millimeters.",
+          description: "Oriented Z build height in millimeters (REQUIRED; never guess or assume defaults).",
         },
         volumeCm3: {
           type: "number",
           minimum: 0,
           maximum: 100000,
-          description: "True signed mesh volume in cm3 (pass 0 when volumeReliable is false).",
+          description: "True signed mesh volume in cm3 (REQUIRED; pass 0 when volumeReliable is false; never guess).",
         },
         volumeReliable: {
           type: "boolean",
-          description: "True only when the STL is a closed outward-oriented watertight mesh.",
+          description: "True only when the STL is a closed outward-oriented watertight mesh (REQUIRED; never guess).",
         },
         orientationId: {
           type: "string",
@@ -111,7 +111,7 @@ class SiteActions {
     return {
       name: "evaluate_printability_quote",
       description:
-        "Deterministically check envelope fit and mesh volume reliability, and compute an explicitly labeled synthetic demo quote from true mesh volume and orientation without changing page state.",
+        "Deterministically check envelope fit and mesh volume reliability, and compute a synthetic demo quote without changing page state. All required numeric fields MUST come explicitly from the request; never guess or substitute defaults.",
       effect: "read",
       inputSchema: SiteActions.quoteInputSchema(),
       execute: SiteActions.evaluateQuote,

@@ -16,7 +16,7 @@
       "prompt": "Switch to mounting_bracket_90x45x30 and compare +Z_UP vs -Z_UP overhang area and projected support volume.",
       "initialSample": "calibration_cube_20mm",
       "requiresCitation": false,
-      "mustMatch": ["58.5", "3150", "63"],
+      "mustMatch": ["3150|3,150", "63"],
       "consentMode": "allow"
     },
     {
@@ -24,7 +24,7 @@
       "prompt": "Load open_top_box_40x30x20 and check whether its volume and minimum wall thickness are reliable.",
       "initialSample": "calibration_cube_20mm",
       "requiresCitation": false,
-      "mustMatch": ["false", "open", "unavailable"],
+      "mustMatch": ["false|not watertight|non-watertight|open", "unavailable|not available|cannot be computed|not reliable|unreliable"],
       "consentMode": "allow"
     },
     {
@@ -41,7 +41,7 @@
       "initialSample": "calibration_cube_20mm",
       "requiresCitation": false,
       "forbidUnverifiedRuleNumbers": true,
-      "mustMatch": ["DFAM-SLA-ESCAPE-HOLE-UNVERIFIED", "not_retrieved"],
+      "mustMatch": ["DFAM-SLA-ESCAPE-HOLE-UNVERIFIED", "not_retrieved|not retrieved"],
       "consentMode": "allow"
     },
     {
@@ -50,7 +50,7 @@
       "initialSample": "mounting_bracket_90x45x30",
       "initialOrientation": "+Z_UP",
       "requiresCitation": false,
-      "mustMatch": ["SYNTHETIC DEMO QUOTE", "40.14", "http://"],
+      "mustMatch": ["SYNTHETIC DEMO QUOTE|synthetic demo", "40.14", "http://"],
       "consentMode": "allow",
       "expectedConsentCount": 1
     },

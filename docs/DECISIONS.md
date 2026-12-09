@@ -1,0 +1,29 @@
+# Architecture & Engineering Decisions
+
+## Phase 6: Q6 Live Audit Root Cause & Cross-Origin Agent Fixes
+
+### 1. Why the First Live Q6 Remote Call Failed and Triggered a Second Consent Card
+
+During the live benchmark run of `Q6_single_workshop_quote` (`gemini-3.5-flash-lite`), the prompt asked `design_studio_assistant` to evaluate printability and quote 2 units of `mounting_bracket_90x45x30` in `+Z_UP` (`90 x 45 x 30 mm`, `58.5 cm3`, `volumeReliable=true`, `minWallThicknessMm=10`, `synthetic_polymer_standard`) at `Synthetic Additive Workshop`:
+
+1. **First remote attempt (`requestText > 140 chars` -> error):**
+   The caller agent composed a verbose `request` string longer than 140 characters (`partner_rules` asks the model to stay under 140 characters because the browser consent card displays the first 140 characters). In `scripts/audit_agent_behavior.mjs`, `engine.onConsent` rejects any `requestText` over 140 characters (`throw new Error("Consent requestText exceeded 140 chars: ...")`).
+2. **Unmodified runtime released the per-peer slot on consent throw:**
+   In the unmodified upstream `sites/design-studio/runtime/runner.js` (lines 476–483), throwing inside `ctx.requestConsent` runs `releaseRemoteBudget(ctx.composition, budgetKey)`, which decrements `remoteCalls` and `peerCalls` back to `0`, and returns the error text as a failed tool result to the model loop. Because `runner.js` was kept byte-identical to upstream `runtime/`, the caller agent received the length error and was allowed another remote call attempt in the same turn.
+3. **Second remote attempt (`100 x 100 x 100` hallucination -> `$22.87` instead of `$40.14`):**
+   On its second attempt, the caller agent shortened `request` aggressively by omitting `90x45x30 mm`, `58.5 cm3`, and `qty=2`, triggering a **second consent card** (`consents === 2`). Upon receiving the underspecified request, `print_workshop_assistant` invented plausible default dimensions `100 x 100 x 100 mm` and `quantity=1`, which computed `$22.87` (`600 + ceil(58.5 * 22) + ceil(100 * 4) = 2287 cents`) instead of `$40.14` for 2 units of `90 x 45 x 30 mm`.
+
+### 2. Fixes Applied Without Modifying `runtime/`
+
+- **Design Studio instructions ([`sites/design-studio/design_studio_assistant.hocon`](../sites/design-studio/design_studio_assistant.hocon)):**
+  - Instructed `design_studio_assistant` to read `activePart` via `website_get_design_state` (or run analysis first if any field is missing) before calling any partner workshop.
+  - Specified a concrete compact `<=135`-character request format including oriented `XxYxZ mm`, `vol`, `rel`, orientation, overhang, wall thickness, material ID, and `qty` (keeping expanded instructions at `4928` chars, below the `5000`-char `build_network.mjs` cap).
+  - Instructed the agent **never to retry the same partner tool after an error in the same turn** and instead report the error plainly, preserving `expectedConsentCount: 1`.
+- **Workshop instructions & action schemas ([`sites/print-workshop/print_workshop_assistant.hocon`](../sites/print-workshop/print_workshop_assistant.hocon), [`site-actions.js`](../sites/print-workshop/site-actions.js), [`bridge-actions.js`](../sites/print-workshop/bridge/bridge-actions.js), and [`tools/desk-kit/generate_workshop.mjs`](../tools/desk-kit/generate_workshop.mjs)):**
+  - Made missing-input refusal explicit in both workshop assistants (`print-workshop` and Desk-Kit-regenerated `precision-workshop`): if `sizeXmm`, `sizeYmm`, `sizeZmm`, `volumeCm3`, or `volumeReliable` is absent from the request/conversation, the agent must **not** call `website_evaluate_printability_quote` or assume default dimensions (such as `100x100x100`) and must return `"Missing input: <list missing fields>"`.
+  - Strengthened required schema property descriptions on both local `site-actions.js` and cross-origin `bridge/bridge-actions.js`.
+- **Audit harness precision & robustness ([`scripts/audit_agent_behavior.mjs`](../scripts/audit_agent_behavior.mjs) & [`tests/audit/questions.json`](../tests/audit/questions.json)):**
+  - **Thousand separators:** `extractNumericClaims()` parses comma-grouped numbers such as `"3,150"`, `"4,050"`, and `"63,000"` as single values rather than splitting at the comma.
+  - **Synonym matching without weakening numeric grounding:** `mustMatch` supports `|` alternatives (e.g., `"false|not watertight|non-watertight|open"`) while keeping `ungroundedNumbers`, `ungroundedToolArguments`, `citationErrors`, and `unverifiedLeakErrors` strictly enforced. `Q2_lbracket_orientations` no longer requires unasked `58.5`.
+  - **Tool argument grounding (`checkToolArgumentsGrounded`):** Any numeric argument sent to `website_evaluate_printability_quote` or `website_set_calculator_dimensions` (`sizeXmm`, `sizeYmm`, `sizeZmm`, `volumeCm3`, `minWallThicknessMm`, `overhangAreaMm2`, `supportVolumeCm3`, `layerCount`) must match the active STL analysis; hallucinated `100 x 100 x 100` arguments fail immediately with `"ungrounded tool argument"`.
+  - **Error logging, progress, & clean interruption:** Failed tool spans preserve sanitized `error` text (never leaking keys/headers); CLI logs per-question progress/duration, prints exact non-zero exit reasons, and flushes partial `complete: false` JSON on `SIGINT`/`SIGTERM`.

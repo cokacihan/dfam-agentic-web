@@ -57,7 +57,7 @@ class BridgeActions {
     return {
       name: "evaluate_printability_quote",
       description:
-        "Deterministically check envelope fit, mesh volume reliability, and sourced wall rule, and compute an explicitly labeled synthetic demo quote without changing page state.",
+        "Deterministically check envelope fit, mesh volume reliability, and sourced wall rule, and compute a synthetic demo quote without changing page state. Required numeric fields MUST be explicitly supplied; never guess or substitute defaults.",
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,
@@ -70,29 +70,29 @@ class BridgeActions {
             type: "number",
             minimum: 0.001,
             maximum: 5000,
-            description: "Oriented X size in millimeters.",
+            description: "Oriented X size in millimeters (REQUIRED; never guess or assume defaults).",
           },
           sizeYmm: {
             type: "number",
             minimum: 0.001,
             maximum: 5000,
-            description: "Oriented Y size in millimeters.",
+            description: "Oriented Y size in millimeters (REQUIRED; never guess or assume defaults).",
           },
           sizeZmm: {
             type: "number",
             minimum: 0.001,
             maximum: 5000,
-            description: "Oriented Z build height in millimeters.",
+            description: "Oriented Z build height in millimeters (REQUIRED; never guess or assume defaults).",
           },
           volumeCm3: {
             type: "number",
             minimum: 0,
             maximum: 100000,
-            description: "True signed mesh volume in cm3 (pass 0 when volumeReliable is false).",
+            description: "True signed mesh volume in cm3 (REQUIRED; pass 0 when volumeReliable is false; never guess).",
           },
           volumeReliable: {
             type: "boolean",
-            description: "True only when the STL is a closed outward-oriented watertight mesh.",
+            description: "True only when the STL is a closed outward-oriented watertight mesh (REQUIRED; never guess).",
           },
           orientationId: {
             type: "string",

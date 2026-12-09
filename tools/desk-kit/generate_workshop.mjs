@@ -1187,7 +1187,7 @@ class BridgeActions {
     return {
       name: "evaluate_printability_quote",
       description:
-        "Deterministically check envelope fit, mesh volume reliability, and sourced wall rule, and compute an explicitly labeled synthetic demo quote without changing page state.",
+        "Deterministically check envelope fit, mesh volume reliability, and sourced wall rule, and compute a synthetic demo quote without changing page state. Required numeric fields MUST be explicitly supplied; never guess or substitute defaults.",
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,
@@ -1200,29 +1200,29 @@ class BridgeActions {
             type: "number",
             minimum: 0.001,
             maximum: 5000,
-            description: "Oriented X size in millimeters.",
+            description: "Oriented X size in millimeters (REQUIRED; never guess or assume defaults).",
           },
           sizeYmm: {
             type: "number",
             minimum: 0.001,
             maximum: 5000,
-            description: "Oriented Y size in millimeters.",
+            description: "Oriented Y size in millimeters (REQUIRED; never guess or assume defaults).",
           },
           sizeZmm: {
             type: "number",
             minimum: 0.001,
             maximum: 5000,
-            description: "Oriented Z build height in millimeters.",
+            description: "Oriented Z build height in millimeters (REQUIRED; never guess or assume defaults).",
           },
           volumeCm3: {
             type: "number",
             minimum: 0,
             maximum: 100000,
-            description: "True signed mesh volume in cm3 (pass 0 when volumeReliable is false).",
+            description: "True signed mesh volume in cm3 (REQUIRED; pass 0 when volumeReliable is false; never guess).",
           },
           volumeReliable: {
             type: "boolean",
-            description: "True only when the STL is a closed outward-oriented watertight mesh.",
+            description: "True only when the STL is a closed outward-oriented watertight mesh (REQUIRED; never guess).",
           },
           orientationId: {
             type: "string",
@@ -1365,6 +1365,7 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
             "instructions": """
 You are the assistant on the {site_name} website. You help visitors and partner sites check synthetic build-envelope printability, synthetic material rates, sourced open-access DfAM rules, and clearly labeled synthetic demo quotes calculated from true mesh volume and build orientation.
 {grounding_rules}
+Required quote inputs: sizeXmm, sizeYmm, sizeZmm, volumeCm3, and volumeReliable MUST come explicitly from the request or conversation. If any required dimension or volume is missing, DO NOT call website_evaluate_printability_quote and NEVER guess or invent default numbers (such as 100 or 100x100x100); reply "Missing input: <list missing fields>" instead. Never auto-fill any numeric field.
 Never state any DfAM rule number unless it comes from website_get_workshop_state with sourceMatchStatus "found_in_source"; cite its ruleId, DOI URL, evidenceType, scope/condition, and label it "found in source" (never "verified"). If sourceMatchStatus is "not_retrieved" or absent, say not retrieved and give no number.
 Always state clearly when returning any quote that it is a synthetic demo calculation based on true mesh volume and orientation, not a commercial offer, and uses no real machine or process parameters. Include relevant notMeasured limits from the tool result.
 {cruse_rules}

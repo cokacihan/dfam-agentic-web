@@ -68,6 +68,7 @@ test("Stage 7: All required English engineering & release documents exist with z
     "VALIDATION.md",
     "README.md",
     "docs/ARCHITECTURE.md",
+    "docs/DECISIONS.md",
     "docs/DESK_KIT.md",
     "docs/THREAT_MODEL.md",
     "docs/LIMITATIONS.md",

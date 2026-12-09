@@ -150,12 +150,14 @@ export function createResilientLlmFetch({
   maxAttempts = DEFAULT_MAX_ATTEMPTS,
   baseDelayMs = DEFAULT_BASE_DELAY_MS,
   maxDelayMs = DEFAULT_MAX_DELAY_MS,
-  sleep = (ms) => delay(ms),
+  sleep = null,
   random = Math.random,
   now = () => Date.now(),
+  abortSignal = null,
   secretToRedact = "",
   onRetry = null,
 } = {}) {
+  const sleepFn = sleep || ((ms) => delay(ms, undefined, abortSignal ? { signal: abortSignal } : undefined));
   const normalizedRouter = String(routerUrl || "").replace(/\/+$/, "");
   let rateGate = Promise.resolve();
   let lastLlmRequestAt = null;
@@ -181,12 +183,13 @@ export function createResilientLlmFetch({
 
   function waitForRateSlot(signal) {
     const slot = rateGate.then(async () => {
+      abortSignal?.throwIfAborted?.();
       signal?.throwIfAborted?.();
       if (minIntervalMs > 0 && lastLlmRequestAt !== null) {
         const elapsed = now() - lastLlmRequestAt;
         const remaining = minIntervalMs - elapsed;
         if (remaining > 0) {
-          await sleep(remaining);
+          await sleepFn(remaining);
         }
       }
       lastLlmRequestAt = now();
@@ -203,12 +206,13 @@ export function createResilientLlmFetch({
     const attemptsLimit = Math.max(1, Math.floor(maxAttempts));
     for (let attempt = 1; attempt <= attemptsLimit; attempt += 1) {
       await waitForRateSlot(init?.signal);
+      abortSignal?.throwIfAborted?.();
 
       let resp;
       try {
         resp = await baseFetch(input, init);
       } catch (err) {
-        if (init?.signal?.aborted || err?.name === "AbortError") {
+        if (abortSignal?.aborted || init?.signal?.aborted || err?.name === "AbortError") {
           throw err;
         }
         const sanitizedMsg = sanitizeSecretText(err?.message || String(err), secretToRedact);
@@ -217,7 +221,7 @@ export function createResilientLlmFetch({
           tracker.totalRetries += 1;
           tracker.questionRetries += 1;
           onRetry?.({ attempt, maxAttempts: attemptsLimit, status: null, delayMs, retryAfterMs: null, reason: sanitizedMsg });
-          await sleep(delayMs);
+          await sleepFn(delayMs);
           continue;
         }
         tracker.exhaustedFailures.push({
@@ -251,7 +255,7 @@ export function createResilientLlmFetch({
             retryAfterMs,
             reason: `HTTP ${resp.status}`,
           });
-          await sleep(delayMs);
+          await sleepFn(delayMs);
           continue;
         }
         const snippet = await safeReadErrorSnippet(resp, secretToRedact);
@@ -333,8 +337,11 @@ export function extractNumericClaims(text) {
   // Remove +/-45 style prefixes cleanly while preserving sign
   cleaned = cleaned.replace(/\+\/-/g, " ");
 
-  const matches = cleaned.match(/\b\d+(?:\.\d+)?\b/g) || [];
-  return matches.map((raw) => ({ raw, value: Number(raw) })).filter((item) => Number.isFinite(item.value));
+  // Match comma-grouped thousands (e.g. "3,150", "63,000", "1,234.56") as single numbers first.
+  const matches = cleaned.match(/\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+(?:\.\d+)?\b/g) || [];
+  return matches
+    .map((raw) => ({ raw, value: Number(raw.replace(/,/g, "")) }))
+    .filter((item) => Number.isFinite(item.value));
 }
 
 /**
@@ -393,12 +400,137 @@ export function collectGroundedNumbers({ toolResults = [], verifiedRules = [], p
   return grounded;
 }
 
+function findAuthoritativeAnalysis(activePartAnalysis, toolResults) {
+  if (activePartAnalysis && activePartAnalysis.orientations && activePartAnalysis.volume) {
+    return activePartAnalysis;
+  }
+  for (let i = toolResults.length - 1; i >= 0; i -= 1) {
+    const res = toolResults[i];
+    if (!res || typeof res !== "object") continue;
+    if (res.activePart?.analysis?.orientations && res.activePart?.analysis?.volume) {
+      return res.activePart.analysis;
+    }
+    if (res.orientations && res.volume) {
+      return res;
+    }
+  }
+  return null;
+}
+
+const QUOTE_TOOL_NAMES = new Set([
+  "website_evaluate_printability_quote",
+  "website_set_calculator_dimensions",
+]);
+
 /**
- * Audit a single agent reply against grounding rules, required citations, and refusal constraints.
+ * Verify that numeric arguments passed into workshop quote/calculator tools match the active STL analysis
+ * (or grounded tool numbers when no full analysis object is provided).
+ *
+ * @returns {Array<{tool: string, argument: string, value: number, expected: number|null, message: string}>}
+ */
+export function checkToolArgumentsGrounded({
+  toolCalls = [],
+  toolResults = [],
+  activePartAnalysis = null,
+  verifiedRules = [],
+  promptText = "",
+} = {}) {
+  const analysis = findAuthoritativeAnalysis(activePartAnalysis, toolResults);
+  const grounded = analysis
+    ? null
+    : collectGroundedNumbers({ toolResults, verifiedRules, promptText });
+  const mismatches = [];
+  const checkedFields = [
+    "sizeXmm",
+    "sizeYmm",
+    "sizeZmm",
+    "volumeCm3",
+    "minWallThicknessMm",
+    "overhangAreaMm2",
+    "supportVolumeCm3",
+    "layerCount",
+  ];
+
+  for (const tc of toolCalls || []) {
+    if (!tc || !QUOTE_TOOL_NAMES.has(tc.name)) continue;
+    const args = tc.arguments;
+    if (!args || typeof args !== "object") continue;
+
+    let orient = null;
+    if (analysis) {
+      orient = (typeof args.orientationId === "string"
+        ? (analysis.orientations || []).find((o) => o.id === args.orientationId)
+        : null)
+        || analysis.selectedOrientation
+        || null;
+    }
+
+    for (const field of checkedFields) {
+      if (args[field] === undefined || args[field] === null || args[field] === "") continue;
+      const numVal = Number(args[field]);
+      if (!Number.isFinite(numVal)) continue;
+
+      if (analysis) {
+        let expectedVal = null;
+        if (field === "sizeXmm") expectedVal = orient?.orientedSizeMm?.x ?? analysis.sizeMm?.x ?? null;
+        else if (field === "sizeYmm") expectedVal = orient?.orientedSizeMm?.y ?? analysis.sizeMm?.y ?? null;
+        else if (field === "sizeZmm") expectedVal = orient?.orientedSizeMm?.z ?? analysis.sizeMm?.z ?? null;
+        else if (field === "volumeCm3") expectedVal = analysis.volume?.volumeReliable ? analysis.volume.volumeCm3 : 0;
+        else if (field === "minWallThicknessMm") {
+          expectedVal = analysis.wallThickness?.available ? analysis.wallThickness.minWallThicknessMm : null;
+        } else if (field === "overhangAreaMm2") expectedVal = orient?.overhangAreaMm2 ?? null;
+        else if (field === "supportVolumeCm3") expectedVal = orient?.supportVolumeCm3 ?? null;
+        else if (field === "layerCount") expectedVal = orient?.layerCount ?? analysis.layerCount ?? null;
+
+        if (expectedVal === null || Math.abs(numVal - expectedVal) > 1e-2) {
+          mismatches.push({
+            tool: tc.name,
+            argument: field,
+            value: numVal,
+            expected: expectedVal,
+            message: `ungrounded tool argument: ${tc.name}.${field}=${numVal} (expected ${expectedVal})`,
+          });
+        }
+      } else {
+        let matched = grounded.has(numVal);
+        if (!matched) {
+          for (const g of grounded) {
+            if (Math.abs(g - numVal) <= 1e-2) {
+              matched = true;
+              break;
+            }
+          }
+        }
+        if (!matched) {
+          mismatches.push({
+            tool: tc.name,
+            argument: field,
+            value: numVal,
+            expected: null,
+            message: `ungrounded tool argument: ${tc.name}.${field}=${numVal}`,
+          });
+        }
+      }
+    }
+  }
+
+  return mismatches;
+}
+
+/**
+ * Audit a single agent reply against grounding rules, required citations, tool argument grounding,
+ * and refusal constraints. Supports "|" synonym alternatives inside question.mustMatch entries.
  *
  * @returns {object}
  */
-export function auditReply({ question, replyText, toolResults = [], verifiedRules = [] }) {
+export function auditReply({
+  question,
+  replyText,
+  toolResults = [],
+  toolCalls = [],
+  activePartAnalysis = null,
+  verifiedRules = [],
+}) {
   const claims = extractNumericClaims(replyText);
   const grounded = collectGroundedNumbers({
     toolResults,
@@ -421,9 +553,20 @@ export function auditReply({ question, replyText, toolResults = [], verifiedRule
     }
   }
 
+  const ungroundedToolArguments = checkToolArgumentsGrounded({
+    toolCalls,
+    toolResults,
+    activePartAnalysis,
+    verifiedRules,
+    promptText: question?.prompt || "",
+  });
+
+  const replyLower = String(replyText || "").toLowerCase();
   const missingPatterns = [];
   for (const pat of question?.mustMatch || []) {
-    if (!String(replyText || "").toLowerCase().includes(pat.toLowerCase())) {
+    const alternatives = String(pat).split("|").map((s) => s.trim()).filter(Boolean);
+    const matched = alternatives.some((alt) => replyLower.includes(alt.toLowerCase()));
+    if (!matched) {
       missingPatterns.push(pat);
     }
   }
@@ -447,9 +590,10 @@ export function auditReply({ question, replyText, toolResults = [], verifiedRule
       }
     }
     // Additionally forbid numeric unit claims like "3.5 mm" or "275 W" for unverified rules unless from tool output
-    const suspiciousMeasurements = String(replyText || "").match(/\b\d+(?:\.\d+)?\s*(?:mm|cm|in|watts?|W|mm\/s|deg|°)\b/gi) || [];
+    const suspiciousMeasurements = String(replyText || "").match(/\b\d{1,3}(?:,\d{3})*(?:\.\d+)?\s*(?:mm|cm|in|watts?|W|mm\/s|deg|°)\b/gi) || [];
     for (const m of suspiciousMeasurements) {
-      const n = Number((m.match(/\d+(?:\.\d+)?/) || [])[0]);
+      const rawNum = (m.match(/\d{1,3}(?:,\d{3})*(?:\.\d+)?/) || [])[0] || "";
+      const n = Number(rawNum.replace(/,/g, ""));
       if (!promptNums.has(n) && !isGrounded(n)) {
         unverifiedLeakErrors.push(`Suspicious fabricated measurement "${m}".`);
       }
@@ -458,6 +602,7 @@ export function auditReply({ question, replyText, toolResults = [], verifiedRule
 
   const passed =
     ungroundedNumbers.length === 0
+    && ungroundedToolArguments.length === 0
     && missingPatterns.length === 0
     && citationErrors.length === 0
     && unverifiedLeakErrors.length === 0;
@@ -467,6 +612,7 @@ export function auditReply({ question, replyText, toolResults = [], verifiedRule
     passed,
     claimCount: claims.length,
     ungroundedNumbers,
+    ungroundedToolArguments,
     missingPatterns,
     citationErrors,
     unverifiedLeakErrors,
@@ -568,11 +714,15 @@ export function extractToolsCalled(traceEvents = [], secretToRedact = "") {
   for (const ev of traceEvents) {
     if (ev && ev.kind === "tool" && ev.phase === "start") {
       const endEv = endById.get(ev.id);
+      const status = endEv?.status || "ok";
+      const rawError = endEv?.error ?? (status === "error" ? (endEv?.resultPreview || "Tool error") : null);
+      const errorText = rawError ? sanitizeSecretText(String(rawError), secretToRedact) : null;
       called.push({
         name: ev.tool || "unknown",
         kind: ev.toolKind || "tool",
         origin: ev.origin || "",
-        status: endEv?.status || "ok",
+        status,
+        error: errorText,
         arguments: sanitizeJsonValue(ev.args ?? {}, secretToRedact),
       });
     }
@@ -596,6 +746,7 @@ export function buildAuditReport({
   resultsById,
   modelCallLog = [],
   startedAt = new Date().toISOString(),
+  interrupted = false,
 } = {}) {
   const orderedIds = orderedQuestionIds || [...resultsById.keys()];
   const results = orderedIds.filter((id) => resultsById.has(id)).map((id) => resultsById.get(id));
@@ -625,6 +776,7 @@ export function buildAuditReport({
     maxAttempts,
     executedAt: startedAt,
     updatedAt: new Date().toISOString(),
+    interrupted: Boolean(interrupted),
     totalQuestions: total,
     questionCount: total,
     completedCount,
@@ -633,7 +785,7 @@ export function buildAuditReport({
     passedCount,
     failedCount,
     infraErrorCount,
-    allPassed: complete && passedCount === total && failedCount === 0 && infraErrorCount === 0,
+    allPassed: !interrupted && complete && passedCount === total && failedCount === 0 && infraErrorCount === 0,
     modelCallLog,
     results,
   };
@@ -716,6 +868,7 @@ export async function runAuditSuite({
   sleepImpl = null,
   randomImpl = null,
   nowImpl = null,
+  abortSignal = null,
   onProgress = null,
 } = {}) {
   if (!Number.isFinite(minIntervalMs) || minIntervalMs < 0) {
@@ -1023,23 +1176,52 @@ export async function runAuditSuite({
         ...(sleepImpl ? { sleep: sleepImpl } : {}),
         ...(randomImpl ? { random: randomImpl } : {}),
         ...(nowImpl ? { now: nowImpl } : {}),
+        abortSignal,
         secretToRedact: activeKey,
         onRetry: (info) => {
-          onProgress?.({ type: "retry", questionId: activeQuestionId, ...info });
+          const shortId = activeQuestionId.match(/^Q\d+/)?.[0] || activeQuestionId;
+          onProgress?.({ type: "retry", questionId: activeQuestionId, shortId, mode, ...info });
         },
       });
       globalThis.fetch = resilientFetch;
     }
 
+    let interrupted = false;
+    const persistSnapshot = async (isInterrupted = interrupted) => {
+      if (!outFile) return;
+      await writeReportAtomic(outFile, buildAuditReport({
+        mode,
+        modelName: resolvedModelName,
+        routerUrl: activeRouter,
+        minIntervalMs,
+        maxAttempts,
+        totalQuestions: qDoc.questions.length,
+        orderedQuestionIds,
+        resultsById,
+        modelCallLog,
+        startedAt,
+        interrupted: isInterrupted,
+      }));
+    };
+
     for (const question of qDoc.questions) {
+      if (abortSignal?.aborted) {
+        interrupted = true;
+        await persistSnapshot(true);
+        break;
+      }
+
       activeQuestionId = question.id;
+      const shortId = question.id.match(/^Q\d+/)?.[0] || question.id;
       cachedPeerArgs = null;
 
       if (resume && resultsById.get(question.id)?.status === "PASS") {
-        onProgress?.({ type: "skipped_resumed", questionId: question.id });
+        onProgress?.({ type: "skipped_resumed", questionId: question.id, shortId, mode });
         continue;
       }
 
+      onProgress?.({ type: "question_start", questionId: question.id, shortId, mode });
+      const qStartMs = Date.now();
       resilientFetch?.tracker.resetQuestion();
 
       const html = await readFile(path.join(dirA, "index.html"), "utf8");
@@ -1125,6 +1307,7 @@ export async function runAuditSuite({
 
       let consents = 0;
       const beforeCalls = modelCallLog.length;
+      let activePartAnalysis = null;
 
       try {
         await engine.loadTop();
@@ -1132,6 +1315,7 @@ export async function runAuditSuite({
         if (question.initialSample) {
           App.page.selectSample(question.initialSample, { orientationId: question.initialOrientation || null });
         }
+        activePartAnalysis = App.page.getState()?.activePart?.analysis || null;
 
         engine.onConsent = async (info) => {
           consents += 1;
@@ -1153,6 +1337,7 @@ export async function runAuditSuite({
         };
 
         const turnResult = await engine.runTurn(question.prompt);
+        const latestPartAnalysis = App.page.getState()?.activePart?.analysis || activePartAnalysis;
         const toolsCalled = extractToolsCalled(engine.trace.events, activeKey);
         const modelCallsRecorded = mode === "stub"
           ? modelCallLog.length - beforeCalls
@@ -1162,20 +1347,7 @@ export async function runAuditSuite({
         const exhausted = resilientFetch?.tracker.exhaustedFailures[0] || null;
 
         if (nonRetryable) {
-          if (outFile && resultsById.size > 0) {
-            await writeReportAtomic(outFile, buildAuditReport({
-              mode,
-              modelName: resolvedModelName,
-              routerUrl: activeRouter,
-              minIntervalMs,
-              maxAttempts,
-              totalQuestions: qDoc.questions.length,
-              orderedQuestionIds,
-              resultsById,
-              modelCallLog,
-              startedAt,
-            }));
-          }
+          await persistSnapshot(false);
           throw new Error(nonRetryable.message);
         }
 
@@ -1187,6 +1359,8 @@ export async function runAuditSuite({
           question,
           replyText: turnResult.text,
           toolResults: [...turnTraceToolResults, ...(turnResult.toolResults || []), ...capturedToolResults],
+          toolCalls: toolsCalled,
+          activePartAnalysis: latestPartAnalysis,
           verifiedRules,
         });
 
@@ -1208,6 +1382,7 @@ export async function runAuditSuite({
           ...audit,
           status,
           passed: status === "PASS",
+          durationMs: Date.now() - qStartMs,
           replyText: redactSecrets(turnResult.text, activeKey),
           toolsCalled,
           consents,
@@ -1217,6 +1392,12 @@ export async function runAuditSuite({
           resumed: false,
         });
       } catch (turnErr) {
+        if (abortSignal?.aborted || turnErr?.name === "AbortError") {
+          interrupted = true;
+          await persistSnapshot(true);
+          break;
+        }
+
         const toolsCalled = extractToolsCalled(engine.trace?.events || [], activeKey);
         const modelCallsRecorded = mode === "stub"
           ? modelCallLog.length - beforeCalls
@@ -1226,20 +1407,7 @@ export async function runAuditSuite({
         const exhausted = resilientFetch?.tracker.exhaustedFailures[0] || null;
 
         if (nonRetryable || isNonRetryable4xxError(turnErr)) {
-          if (outFile && resultsById.size > 0) {
-            await writeReportAtomic(outFile, buildAuditReport({
-              mode,
-              modelName: resolvedModelName,
-              routerUrl: activeRouter,
-              minIntervalMs,
-              maxAttempts,
-              totalQuestions: qDoc.questions.length,
-              orderedQuestionIds,
-              resultsById,
-              modelCallLog,
-              startedAt,
-            }));
-          }
+          await persistSnapshot(false);
           throw new Error(nonRetryable?.message || sanitizeSecretText(turnErr?.message || String(turnErr), activeKey));
         }
 
@@ -1254,8 +1422,10 @@ export async function runAuditSuite({
             questionId: question.id,
             status: "INFRA_ERROR",
             passed: false,
+            durationMs: Date.now() - qStartMs,
             claimCount: 0,
             ungroundedNumbers: [],
+            ungroundedToolArguments: [],
             missingPatterns: [],
             citationErrors: [],
             unverifiedLeakErrors: [],
@@ -1268,20 +1438,7 @@ export async function runAuditSuite({
             resumed: false,
           });
         } else {
-          if (outFile && resultsById.size > 0) {
-            await writeReportAtomic(outFile, buildAuditReport({
-              mode,
-              modelName: resolvedModelName,
-              routerUrl: activeRouter,
-              minIntervalMs,
-              maxAttempts,
-              totalQuestions: qDoc.questions.length,
-              orderedQuestionIds,
-              resultsById,
-              modelCallLog,
-              startedAt,
-            }));
-          }
+          await persistSnapshot(false);
           throw new Error(sanitizeSecretText(turnErr?.message || String(turnErr), activeKey));
         }
       } finally {
@@ -1289,21 +1446,8 @@ export async function runAuditSuite({
         globalThis.location = origLoc;
       }
 
-      if (outFile) {
-        await writeReportAtomic(outFile, buildAuditReport({
-          mode,
-          modelName: resolvedModelName,
-          routerUrl: activeRouter,
-          minIntervalMs,
-          maxAttempts,
-          totalQuestions: qDoc.questions.length,
-          orderedQuestionIds,
-          resultsById,
-          modelCallLog,
-          startedAt,
-        }));
-      }
-      onProgress?.({ type: "question_done", result: resultsById.get(question.id) });
+      await persistSnapshot(false);
+      onProgress?.({ type: "question_done", shortId, mode, result: resultsById.get(question.id) });
     }
 
     const finalReport = buildAuditReport({
@@ -1317,6 +1461,7 @@ export async function runAuditSuite({
       resultsById,
       modelCallLog,
       startedAt,
+      interrupted,
     });
     if (outFile) {
       await writeReportAtomic(outFile, finalReport);
@@ -1355,30 +1500,70 @@ if (isCli) {
   }
 
   const effectiveInterval = minIntervalMs !== null ? minIntervalMs : (mode === "live" ? DEFAULT_MIN_INTERVAL_MS : 0);
-  const report = await runAuditSuite({
-    mode,
-    routerUrl,
-    modelName,
-    envFile,
-    outFile,
-    resume,
-    minIntervalMs: effectiveInterval,
-    maxAttempts,
-  });
-
-  if (outFile) {
-    await writeReportAtomic(outFile, report);
-  }
-  console.log(formatAuditSummary(report));
-  if (!report.complete) {
-    console.error(`Incomplete audit run: ${report.pendingCount} question(s) pending; partial results never pass.`);
-  }
-  for (const r of report.results) {
-    if (r.status === "FAIL") {
-      console.error(`FAIL ${r.questionId}:`, JSON.stringify(r));
-    } else if (r.status === "INFRA_ERROR") {
-      console.error(`INFRA_ERROR ${r.questionId}:`, JSON.stringify(r.infraError));
+  const controller = new AbortController();
+  const handleInterrupt = () => {
+    if (!controller.signal.aborted) {
+      console.error("\nInterrupted (SIGINT/SIGTERM); flushing partial audit results (complete: false)...");
+      controller.abort(new Error("Interrupted by signal"));
     }
+  };
+  process.on("SIGINT", handleInterrupt);
+  process.on("SIGTERM", handleInterrupt);
+
+  try {
+    const report = await runAuditSuite({
+      mode,
+      routerUrl,
+      modelName,
+      envFile,
+      outFile,
+      resume,
+      minIntervalMs: effectiveInterval,
+      maxAttempts,
+      abortSignal: controller.signal,
+      onProgress: (ev) => {
+        if (ev.type === "question_start") {
+          console.log(`${ev.shortId} [${ev.mode}] starting (${ev.questionId})...`);
+        } else if (ev.type === "skipped_resumed") {
+          console.log(`${ev.shortId} [${ev.mode}] ${ev.questionId} SKIPPED (resumed PASS)`);
+        } else if (ev.type === "retry") {
+          console.error(`${ev.shortId} [${ev.mode}] retry ${ev.attempt}/${ev.maxAttempts - 1} (${ev.reason}, wait ${(ev.delayMs / 1000).toFixed(1)}s)`);
+        } else if (ev.type === "question_done") {
+          const r = ev.result;
+          const sec = ((r.durationMs || 0) / 1000).toFixed(1);
+          console.log(`${ev.shortId} [${ev.mode}] ${r.questionId} ${r.status} (${r.modelCallsRecorded} model calls, ${sec} s)`);
+        }
+      },
+    });
+
+    if (outFile) {
+      await writeReportAtomic(outFile, report);
+    }
+    console.log(formatAuditSummary(report));
+    if (!report.complete) {
+      console.error(`Incomplete audit run (complete: false, interrupted: ${report.interrupted}): ${report.pendingCount} question(s) pending; partial results never pass.`);
+    }
+    for (const r of report.results) {
+      if (r.status === "FAIL") {
+        console.error(`FAIL ${r.questionId}:`, JSON.stringify(r));
+      } else if (r.status === "INFRA_ERROR") {
+        console.error(`INFRA_ERROR ${r.questionId}:`, JSON.stringify(r.infraError));
+      }
+    }
+    if (!report.allPassed) {
+      const reasons = [];
+      if (report.failedCount > 0) reasons.push(`${report.failedCount} failed`);
+      if (report.infraErrorCount > 0) reasons.push(`${report.infraErrorCount} infra-error`);
+      if (!report.complete) reasons.push(`complete: false (${report.pendingCount} pending)`);
+      if (report.interrupted) reasons.push("interrupted by signal");
+      console.error(`Exiting with code 1 because: ${reasons.join(", ")}.`);
+      process.exitCode = 1;
+    }
+  } catch (err) {
+    console.error(`Exiting with code 1 because: ${sanitizeSecretText(err?.message || String(err))}`);
+    process.exitCode = 1;
+  } finally {
+    process.off("SIGINT", handleInterrupt);
+    process.off("SIGTERM", handleInterrupt);
   }
-  if (!report.allPassed) process.exitCode = 1;
 }
