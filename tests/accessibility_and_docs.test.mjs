@@ -42,6 +42,10 @@ test("Stage 7: All three sites satisfy keyboard, semantic table/ARIA, 375px CSS,
   const viewerSrc = await readFile(path.join(ROOT, "sites/design-studio/js/stl-viewer.js"), "utf8");
   assert.ok(viewerSrc.includes('canvas.tabIndex = 0'));
   assert.ok(viewerSrc.includes('ArrowLeft'));
+  const deskKitDoc = await readFile(path.join(ROOT, "docs/DESK_KIT.md"), "utf8");
+  assert.match(deskKitDoc, /github\.io/i);
+  assert.match(deskKitDoc, /not separate origins/i);
+  assert.match(deskKitDoc, /check_partner\.mjs/);
 });
 
 test("Stage 7: All required English engineering & release documents exist with zero placeholders outside templates", async () => {
@@ -49,6 +53,7 @@ test("Stage 7: All required English engineering & release documents exist with z
     "VALIDATION.md",
     "README.md",
     "docs/ARCHITECTURE.md",
+    "docs/DESK_KIT.md",
     "docs/THREAT_MODEL.md",
     "docs/LIMITATIONS.md",
     "docs/RULE_SOURCE_VERIFICATION.md",
@@ -63,4 +68,8 @@ test("Stage 7: All required English engineering & release documents exist with z
     assert.ok(!/\bTODO\b/.test(content), `${rel} contains unresolved TODO`);
     assert.doesNotMatch(content, /\b17 (?:literature-)?verified\b/i, `${rel} contains stale "17 verified" wording`);
   }
+  const deskKitDoc = await readFile(path.join(ROOT, "docs/DESK_KIT.md"), "utf8");
+  assert.match(deskKitDoc, /github\.io/i);
+  assert.match(deskKitDoc, /not separate origins/i);
+  assert.match(deskKitDoc, /check_partner\.mjs/);
 });

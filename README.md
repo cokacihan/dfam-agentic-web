@@ -53,6 +53,7 @@ sites/
   precision-workshop/                  Peer origin 2 (IPv6 local / HTTPS peer + stricter wall rule)
 docs/
   ARCHITECTURE.md                      System topology, data flows, Desk Kit & Worker pipeline
+  DESK_KIT.md                          10-minute guide to publish & verify a custom Desk Kit workshop
   THREAT_MODEL.md                      Cross-site field inventory, 140-char consent card, CAD local retention
   LIMITATIONS.md                       Measured vs unmeasured boundaries, literature vs process limits
   DEVPOST_DRAFT.md                     Submission summary draft
