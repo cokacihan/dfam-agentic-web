@@ -138,8 +138,10 @@ node scripts/verify_rule_sources.mjs
 # 5. Run 8-question agent behavior audit in deterministic stub mode
 node scripts/audit_agent_behavior.mjs --mode stub
 
-# Optional (user-invoked with own key in shell env OR gitignored .env loaded via Node 24 process.loadEnvFile; never printed/committed):
-# node scripts/audit_agent_behavior.mjs --mode live --router https://api.otari.ai/api/v1 --model alibaba/qwen3.8-flash
+# Optional live audit (user-invoked with own key in shell env OR gitignored .env loaded via Node 24 process.loadEnvFile; never printed/committed).
+# Retries 429/500/502/503/504 with exponential backoff + Retry-After, fails fast on 4xx, limits rate via --min-interval-ms (default 5000 ms => <=12 RPM), saves incrementally to --out, and resumes passing questions with --resume:
+# node scripts/audit_agent_behavior.mjs --mode live --router https://generativelanguage.googleapis.com/v1beta/openai --model gemini-3.5-flash-lite --min-interval-ms 5000 --out audit-live.json
+# node scripts/audit_agent_behavior.mjs --mode live --router https://generativelanguage.googleapis.com/v1beta/openai --model gemini-3.5-flash-lite --out audit-live.json --resume
 ```
 
 ## Production HTTPS Deployment Workflow

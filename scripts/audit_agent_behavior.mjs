@@ -10,15 +10,18 @@
  *   --mode stub   Runs the unmodified Engine against 3 local serve_site.mjs origins + a logging SSE stub router (default)
  *   --mode live   Runs against an OpenAI-compatible router supplied via --router <url> --model <name>
  *                 using OPENAI_API_KEY or LLM_API_KEY from process.env or an optional .env file loaded via
- *                 Node 24 process.loadEnvFile() (never prints, logs, or writes keys anywhere)
+ *                 Node 24 process.loadEnvFile() (never prints, logs, or writes keys/headers anywhere),
+ *                 with exponential backoff retries on 429/5xx, Retry-After support, rate limiting,
+ *                 incremental JSON saving (--out), and checkpoint resumption (--resume).
  */
 
 import { spawn } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { registerHooks } from "node:module";
 import net from "node:net";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { StubDocument } from "../sites/design-studio/tests/stub_document.mjs";
 import { StubElement } from "../sites/design-studio/tests/stub_element.mjs";
 import { StubOption } from "../sites/design-studio/tests/stub_option.mjs";
@@ -29,6 +32,258 @@ const SERVE_SCRIPT = path.join(REPO_ROOT, "vendor/agentic-web/skills/agentify-we
 const DEFAULT_QUESTIONS = path.join(REPO_ROOT, "tests/audit/questions.json");
 const DEFAULT_RULES = path.join(REPO_ROOT, "data/dfam-design-rules.json");
 const DEFAULT_ENV_FILE = path.join(REPO_ROOT, ".env");
+
+export const RETRYABLE_HTTP_STATUSES = new Set([429, 500, 502, 503, 504]);
+export const DEFAULT_MIN_INTERVAL_MS = 5000;
+export const DEFAULT_MAX_ATTEMPTS = 6;
+export const DEFAULT_BASE_DELAY_MS = 2000;
+export const DEFAULT_MAX_DELAY_MS = 32000;
+export const MAX_RETRY_AFTER_MS = 300000;
+
+/**
+ * Strip any secret tokens or Bearer credentials from error/diagnostic strings.
+ *
+ * @param {string} text
+ * @param {string} [secret]
+ * @returns {string}
+ */
+function redactSecrets(text, secret = "") {
+  let out = String(text ?? "");
+  if (secret && typeof secret === "string") {
+    out = out.split(secret).join("[REDACTED]");
+  }
+  out = out.replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]");
+  out = out.replace(/Authorization\s*:\s*[^\r\n,;]+/gi, "Authorization: [REDACTED]");
+  return out;
+}
+
+export function sanitizeSecretText(text, secret = "") {
+  return redactSecrets(text, secret).trim().slice(0, 300);
+}
+
+/**
+ * Parse an HTTP Retry-After header value (delta-seconds or HTTP-date) into milliseconds.
+ *
+ * @param {string|null|undefined} headerValue
+ * @param {number} [nowMs]
+ * @returns {number|null}
+ */
+export function parseRetryAfterMs(headerValue, nowMs = Date.now()) {
+  if (headerValue == null) return null;
+  const trimmed = String(headerValue).trim();
+  if (!trimmed) return null;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, Math.ceil(Number(trimmed) * 1000)));
+  }
+  const parsedMs = Date.parse(trimmed);
+  if (Number.isFinite(parsedMs)) {
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, parsedMs - nowMs));
+  }
+  return null;
+}
+
+/**
+ * Compute capped exponential backoff (2s, 4s, 8s, 16s, 32s...) with bounded positive jitter (+0..25%).
+ *
+ * @param {number} retryIndex - 1-based retry number after initial attempt fails.
+ * @param {object} [options]
+ * @returns {number}
+ */
+export function computeBackoffDelayMs(
+  retryIndex,
+  { baseDelayMs = DEFAULT_BASE_DELAY_MS, maxDelayMs = DEFAULT_MAX_DELAY_MS, random = Math.random } = {},
+) {
+  const step = Math.max(1, Math.floor(retryIndex));
+  const exp = Math.min(maxDelayMs, baseDelayMs * (2 ** (step - 1)));
+  const r = Math.max(0, Math.min(1, Number(random())));
+  return Math.round(exp * (1 + r * 0.25));
+}
+
+/**
+ * Format the single-line summary string required by CLI and reports.
+ *
+ * @param {object} report
+ * @returns {string}
+ */
+export function formatAuditSummary(report) {
+  const total = report.totalQuestions ?? report.questionCount ?? 0;
+  return `Audit (${report.mode}): ${report.passedCount} pass, ${report.failedCount} fail, ${report.infraErrorCount ?? 0} infra-error of ${total}`;
+}
+
+function getHeaderValue(headers, name) {
+  if (!headers) return null;
+  if (typeof headers.get === "function") return headers.get(name);
+  const lower = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower) return Array.isArray(v) ? v[0] : String(v);
+  }
+  return null;
+}
+
+async function safeReadErrorSnippet(resp, secret = "") {
+  try {
+    if (typeof resp.clone === "function") {
+      const txt = await resp.clone().text();
+      return sanitizeSecretText(txt, secret);
+    }
+  } catch {
+    // Ignore clone/read failures; preserve original response body for caller.
+  }
+  return "";
+}
+
+/**
+ * Wrap fetch() for live LLM router requests with:
+ * - Serialized rate-limit gate (--min-interval-ms between consecutive LLM attempts)
+ * - Exponential backoff + jitter retries on 429, 500, 502, 503, 504 (and transient network throws)
+ * - Retry-After header support (seconds or HTTP-date)
+ * - Immediate fail-fast with zero retries on non-retryable 4xx (e.g. 400, 401, 403, 404)
+ * - Passthrough without rate-limiting/retries for non-router URLs (e.g. local serve_site.mjs origins)
+ *
+ * @returns {Function & { tracker: object }}
+ */
+export function createResilientLlmFetch({
+  baseFetch = globalThis.fetch,
+  passthroughFetch = baseFetch,
+  routerUrl,
+  minIntervalMs = DEFAULT_MIN_INTERVAL_MS,
+  maxAttempts = DEFAULT_MAX_ATTEMPTS,
+  baseDelayMs = DEFAULT_BASE_DELAY_MS,
+  maxDelayMs = DEFAULT_MAX_DELAY_MS,
+  sleep = (ms) => delay(ms),
+  random = Math.random,
+  now = () => Date.now(),
+  secretToRedact = "",
+  onRetry = null,
+} = {}) {
+  const normalizedRouter = String(routerUrl || "").replace(/\/+$/, "");
+  let rateGate = Promise.resolve();
+  let lastLlmRequestAt = null;
+
+  const tracker = {
+    totalRetries: 0,
+    questionRetries: 0,
+    exhaustedFailures: [],
+    nonRetryableFailures: [],
+    resetQuestion() {
+      this.questionRetries = 0;
+      this.exhaustedFailures = [];
+      this.nonRetryableFailures = [];
+    },
+  };
+
+  function isLlmTarget(input) {
+    if (!normalizedRouter) return false;
+    const rawUrl = typeof input === "string" ? input : input?.url || String(input || "");
+    const cleanUrl = rawUrl.split(/[?#]/)[0];
+    return cleanUrl === normalizedRouter || cleanUrl.startsWith(`${normalizedRouter}/`);
+  }
+
+  function waitForRateSlot(signal) {
+    const slot = rateGate.then(async () => {
+      signal?.throwIfAborted?.();
+      if (minIntervalMs > 0 && lastLlmRequestAt !== null) {
+        const elapsed = now() - lastLlmRequestAt;
+        const remaining = minIntervalMs - elapsed;
+        if (remaining > 0) {
+          await sleep(remaining);
+        }
+      }
+      lastLlmRequestAt = now();
+    });
+    rateGate = slot.catch(() => {});
+    return slot;
+  }
+
+  async function wrappedFetch(input, init) {
+    if (!isLlmTarget(input)) {
+      return passthroughFetch(input, init);
+    }
+
+    const attemptsLimit = Math.max(1, Math.floor(maxAttempts));
+    for (let attempt = 1; attempt <= attemptsLimit; attempt += 1) {
+      await waitForRateSlot(init?.signal);
+
+      let resp;
+      try {
+        resp = await baseFetch(input, init);
+      } catch (err) {
+        if (init?.signal?.aborted || err?.name === "AbortError") {
+          throw err;
+        }
+        const sanitizedMsg = sanitizeSecretText(err?.message || String(err), secretToRedact);
+        if (attempt < attemptsLimit) {
+          const delayMs = computeBackoffDelayMs(attempt, { baseDelayMs, maxDelayMs, random });
+          tracker.totalRetries += 1;
+          tracker.questionRetries += 1;
+          onRetry?.({ attempt, maxAttempts: attemptsLimit, status: null, delayMs, retryAfterMs: null, reason: sanitizedMsg });
+          await sleep(delayMs);
+          continue;
+        }
+        tracker.exhaustedFailures.push({
+          status: null,
+          attempts: attempt,
+          retryable: true,
+          message: `LLM network error after ${attempt} attempt(s): ${sanitizedMsg}`,
+        });
+        throw new Error(`LLM network error after ${attempt} attempt(s): ${sanitizedMsg}`);
+      }
+
+      if (resp.ok) {
+        return resp;
+      }
+
+      if (RETRYABLE_HTTP_STATUSES.has(resp.status)) {
+        if (attempt < attemptsLimit) {
+          const retryAfterRaw = getHeaderValue(resp.headers, "retry-after");
+          const retryAfterMs = parseRetryAfterMs(retryAfterRaw, now());
+          await resp.body?.cancel?.().catch(() => {});
+          const delayMs = retryAfterMs !== null
+            ? retryAfterMs
+            : computeBackoffDelayMs(attempt, { baseDelayMs, maxDelayMs, random });
+          tracker.totalRetries += 1;
+          tracker.questionRetries += 1;
+          onRetry?.({
+            attempt,
+            maxAttempts: attemptsLimit,
+            status: resp.status,
+            delayMs,
+            retryAfterMs,
+            reason: `HTTP ${resp.status}`,
+          });
+          await sleep(delayMs);
+          continue;
+        }
+        const snippet = await safeReadErrorSnippet(resp, secretToRedact);
+        tracker.exhaustedFailures.push({
+          status: resp.status,
+          attempts: attempt,
+          retryable: true,
+          message: `LLM HTTP ${resp.status} after ${attempt} attempt(s)${snippet ? `: ${snippet}` : ""}`,
+        });
+        return resp;
+      }
+
+      if (resp.status >= 400 && resp.status < 500) {
+        const snippet = await safeReadErrorSnippet(resp, secretToRedact);
+        tracker.nonRetryableFailures.push({
+          status: resp.status,
+          attempts: attempt,
+          retryable: false,
+          message: `Non-retryable LLM HTTP ${resp.status} (not retried)${snippet ? `: ${snippet}` : ""}`,
+        });
+        return resp;
+      }
+
+      return resp;
+    }
+
+    throw new Error("Unexpected retry loop exit.");
+  }
+
+  wrappedFetch.tracker = tracker;
+  return wrappedFetch;
+}
 
 /**
  * Optionally load environment variables from a local .env file via Node 24 process.loadEnvFile().
@@ -58,8 +313,9 @@ export function loadOptionalEnvFile(envPath = DEFAULT_ENV_FILE) {
  */
 export function extractNumericClaims(text) {
   let cleaned = String(text || "");
-  // Remove URLs and DOI identifiers so publication years / DOI suffixes aren't misclassified as measurements.
-  cleaned = cleaned.replace(/https?:\/\/[^\s)>\]]+/gi, " ");
+  // Remove URLs (including bracketed IPv6 hosts like http://[::1]:8083/) and DOI identifiers
+  // so publication years / port numbers / DOI suffixes aren't misclassified as measurements.
+  cleaned = cleaned.replace(/https?:\/\/(?:\[[0-9a-fA-F:]+\]|[^\s)>\]]+)+/gi, " ");
   cleaned = cleaned.replace(/\b10\.\d{4,9}\/[^\s),;\]]+/g, " ");
   // Remove canonical rule identifiers & sample identifiers
   cleaned = cleaned.replace(/\bDFAM-[A-Z0-9-]+\b/g, " ");
@@ -278,7 +534,166 @@ async function stopProcess(child) {
   });
 }
 
+function sanitizeJsonValue(val, secret = "") {
+  if (typeof val === "string") {
+    return secret ? val.split(secret).join("[REDACTED]") : val;
+  }
+  if (Array.isArray(val)) return val.map((v) => sanitizeJsonValue(v, secret));
+  if (val && typeof val === "object") {
+    const clean = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (/authorization|api[-_]?key|token|secret/i.test(k)) continue;
+      clean[k] = sanitizeJsonValue(v, secret);
+    }
+    return clean;
+  }
+  return val;
+}
+
+/**
+ * Extract tool names, origins, statuses, and sanitized arguments from runtime trace events.
+ *
+ * @param {Array<object>} traceEvents
+ * @param {string} [secretToRedact]
+ * @returns {Array<object>}
+ */
+export function extractToolsCalled(traceEvents = [], secretToRedact = "") {
+  const endById = new Map();
+  for (const ev of traceEvents) {
+    if (ev && ev.kind === "tool" && ev.phase === "end" && ev.id != null) {
+      endById.set(ev.id, ev);
+    }
+  }
+  const called = [];
+  for (const ev of traceEvents) {
+    if (ev && ev.kind === "tool" && ev.phase === "start") {
+      const endEv = endById.get(ev.id);
+      called.push({
+        name: ev.tool || "unknown",
+        kind: ev.toolKind || "tool",
+        origin: ev.origin || "",
+        status: endEv?.status || "ok",
+        arguments: sanitizeJsonValue(ev.args ?? {}, secretToRedact),
+      });
+    }
+  }
+  return called;
+}
+
+/**
+ * Assemble an audit report object where partial or errored runs NEVER count as passing.
+ *
+ * @returns {object}
+ */
+export function buildAuditReport({
+  mode,
+  modelName = null,
+  routerUrl = null,
+  minIntervalMs = 0,
+  maxAttempts = 1,
+  totalQuestions,
+  orderedQuestionIds,
+  resultsById,
+  modelCallLog = [],
+  startedAt = new Date().toISOString(),
+} = {}) {
+  const orderedIds = orderedQuestionIds || [...resultsById.keys()];
+  const results = orderedIds.filter((id) => resultsById.has(id)).map((id) => resultsById.get(id));
+  const total = totalQuestions ?? orderedIds.length;
+  const completedCount = results.length;
+  const pendingCount = Math.max(0, total - completedCount);
+  const complete = completedCount === total;
+  const passedCount = results.filter((r) => (r.status || (r.passed ? "PASS" : "FAIL")) === "PASS").length;
+  const failedCount = results.filter((r) => (r.status || (r.passed ? "PASS" : "FAIL")) === "FAIL").length;
+  const infraErrorCount = results.filter((r) => r.status === "INFRA_ERROR").length;
+
+  let routerHost = null;
+  if (routerUrl) {
+    try {
+      routerHost = new URL(routerUrl).host;
+    } catch {
+      routerHost = null;
+    }
+  }
+
+  return {
+    schemaVersion: 2,
+    mode,
+    routerHost,
+    model: modelName || null,
+    minIntervalMs,
+    maxAttempts,
+    executedAt: startedAt,
+    updatedAt: new Date().toISOString(),
+    totalQuestions: total,
+    questionCount: total,
+    completedCount,
+    pendingCount,
+    complete,
+    passedCount,
+    failedCount,
+    infraErrorCount,
+    allPassed: complete && passedCount === total && failedCount === 0 && infraErrorCount === 0,
+    modelCallLog,
+    results,
+  };
+}
+
+async function writeReportAtomic(outFile, report) {
+  const abs = path.resolve(outFile);
+  await mkdir(path.dirname(abs), { recursive: true });
+  const tmpPath = `${abs}.tmp`;
+  await writeFile(tmpPath, JSON.stringify(report, null, 2) + "\n", "utf8");
+  await rename(tmpPath, abs);
+}
+
+async function loadResumedResults(outFile) {
+  if (!outFile) {
+    throw new Error("--resume requires --out <file>.");
+  }
+  const abs = path.resolve(outFile);
+  let raw;
+  try {
+    raw = await readFile(abs, "utf8");
+  } catch (err) {
+    if (err && err.code === "ENOENT") return new Map();
+    throw err;
+  }
+  const parsed = JSON.parse(raw);
+  const resumed = new Map();
+  for (const entry of parsed?.results || []) {
+    if (!entry || !entry.questionId) continue;
+    const isPass = entry.status === "PASS" || (entry.passed === true && entry.status !== "FAIL" && entry.status !== "INFRA_ERROR");
+    if (isPass) {
+      resumed.set(entry.questionId, {
+        ...entry,
+        status: "PASS",
+        passed: true,
+        resumed: true,
+      });
+    }
+  }
+  return resumed;
+}
+
+function isNonRetryable4xxError(err) {
+  const msg = String(err?.message || err || "");
+  return /Non-retryable LLM HTTP 4\d\d\b/i.test(msg) || /LLM HTTP 4(?!29)\d\d\b/.test(msg);
+}
+
+function isRetryableInfraError(err) {
+  const msg = String(err?.message || err || "");
+  return (
+    /LLM HTTP (?:429|500|502|503|504)\b/.test(msg)
+    || /LLM network error after \d+ attempt/i.test(msg)
+    || /Couldn.?t connect to the (?:local )?AI router/i.test(msg)
+    || /fetch failed/i.test(msg)
+    || err?.code === "LLM_NETWORK_ERROR"
+  );
+}
+
 let registeredHooks = false;
+let activeDirA = null;
 
 /**
  * Execute the fixed question suite in either deterministic stub mode or user-supplied live BYOK mode.
@@ -290,19 +705,41 @@ export async function runAuditSuite({
   questionsPath = DEFAULT_QUESTIONS,
   rulesPath = DEFAULT_RULES,
   envFile = DEFAULT_ENV_FILE,
+  outFile = null,
+  resume = false,
+  minIntervalMs = mode === "live" ? DEFAULT_MIN_INTERVAL_MS : 0,
+  maxAttempts = DEFAULT_MAX_ATTEMPTS,
+  baseDelayMs = DEFAULT_BASE_DELAY_MS,
+  maxDelayMs = DEFAULT_MAX_DELAY_MS,
+  apiKey = null,
+  fetchImpl = null,
+  sleepImpl = null,
+  randomImpl = null,
+  nowImpl = null,
+  onProgress = null,
 } = {}) {
+  if (!Number.isFinite(minIntervalMs) || minIntervalMs < 0) {
+    throw new Error(`Invalid --min-interval-ms value: ${minIntervalMs}`);
+  }
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
+    throw new Error(`Invalid --max-attempts value: ${maxAttempts}`);
+  }
+  if (resume && !outFile) {
+    throw new Error("--resume requires --out <file>.");
+  }
+
   const qDoc = JSON.parse(await readFile(questionsPath, "utf8"));
   const rDoc = JSON.parse(await readFile(rulesPath, "utf8"));
   const verifiedRules = rDoc.rules.filter((r) => r.sourceMatchStatus === "found_in_source");
 
-  let liveApiKey = "";
+  let liveApiKey = apiKey || "";
   let resolvedRouterUrl = routerUrl;
   let resolvedModelName = modelName;
   if (mode === "live") {
-    if (!process.env.OPENAI_API_KEY && !process.env.LLM_API_KEY && envFile) {
+    if (!liveApiKey && !process.env.OPENAI_API_KEY && !process.env.LLM_API_KEY && envFile) {
       loadOptionalEnvFile(envFile);
     }
-    liveApiKey = process.env.OPENAI_API_KEY || process.env.LLM_API_KEY || "";
+    liveApiKey = liveApiKey || process.env.OPENAI_API_KEY || process.env.LLM_API_KEY || "";
     resolvedRouterUrl = resolvedRouterUrl || process.env.AUDIT_ROUTER_URL || null;
     resolvedModelName = resolvedModelName || process.env.AUDIT_MODEL || null;
     if (!liveApiKey) {
@@ -313,6 +750,10 @@ export async function runAuditSuite({
     }
   }
 
+  const startedAt = new Date().toISOString();
+  const orderedQuestionIds = qDoc.questions.map((q) => q.id);
+  const resultsById = resume ? await loadResumedResults(outFile) : new Map();
+
   const tmpRoot = await mkdtemp(path.join(REPO_ROOT, "tests", ".tmp-audit-"));
   const portA = await findFreePort("127.0.0.1");
   const portB = await findFreePort("127.0.0.1");
@@ -322,6 +763,7 @@ export async function runAuditSuite({
   const dirA = path.join(tmpRoot, "design-studio");
   const dirB = path.join(tmpRoot, "print-workshop");
   const dirC = path.join(tmpRoot, "precision-workshop");
+  activeDirA = dirA;
 
   const originA = `http://127.0.0.1:${portA}`;
   const originB = `http://localhost:${portB}`;
@@ -335,6 +777,9 @@ export async function runAuditSuite({
   const modelCallLog = [];
   let activeQuestionId = "";
   let cachedPeerArgs = null;
+
+  const origFetch = globalThis.fetch;
+  let resilientFetch = null;
 
   try {
     await cp(path.join(REPO_ROOT, "sites/design-studio"), dirA, { recursive: true });
@@ -404,7 +849,6 @@ export async function runAuditSuite({
 
           let replySpec;
           if (!isCaller) {
-            // Peer workshop agent turn
             if (toolMsgs.length === 0) {
               const isPrecision = body.messages.some((m) => /Precision Workshop/i.test(String(m.content || "")));
               const args = {
@@ -516,7 +960,6 @@ export async function runAuditSuite({
               };
             }
           } else {
-            // Q8_out_of_scope
             if (toolMsgs.length === 0) replySpec = { toolCalls: [{ id: "q8_s", name: "website_get_design_state", arguments: {} }] };
             else {
               replySpec = {
@@ -555,10 +998,10 @@ export async function runAuditSuite({
       registeredHooks = true;
       registerHooks({
         resolve(specifier, context, nextResolve) {
-          if (specifier.startsWith("http://127.0.0.1:")) {
+          if (activeDirA && specifier.startsWith("http://127.0.0.1:")) {
             const u = new URL(specifier);
             const rel = u.pathname.replace(/^\//, "");
-            return nextResolve(new URL(`file:///${path.join(dirA, rel).replace(/\\/g, "/")}`).href, context);
+            return nextResolve(new URL(`file:///${path.join(activeDirA, rel).replace(/\\/g, "/")}`).href, context);
           }
           return nextResolve(specifier, context);
         },
@@ -567,11 +1010,37 @@ export async function runAuditSuite({
 
     const activeRouter = mode === "live" ? resolvedRouterUrl : `http://127.0.0.1:${portLlm}/v1`;
     const activeKey = mode === "live" ? liveApiKey : "stub-audit-key";
-    const results = [];
+
+    if (mode === "live") {
+      resilientFetch = createResilientLlmFetch({
+        baseFetch: fetchImpl || origFetch,
+        passthroughFetch: origFetch,
+        routerUrl: activeRouter,
+        minIntervalMs,
+        maxAttempts,
+        baseDelayMs,
+        maxDelayMs,
+        ...(sleepImpl ? { sleep: sleepImpl } : {}),
+        ...(randomImpl ? { random: randomImpl } : {}),
+        ...(nowImpl ? { now: nowImpl } : {}),
+        secretToRedact: activeKey,
+        onRetry: (info) => {
+          onProgress?.({ type: "retry", questionId: activeQuestionId, ...info });
+        },
+      });
+      globalThis.fetch = resilientFetch;
+    }
 
     for (const question of qDoc.questions) {
       activeQuestionId = question.id;
       cachedPeerArgs = null;
+
+      if (resume && resultsById.get(question.id)?.status === "PASS") {
+        onProgress?.({ type: "skipped_resumed", questionId: question.id });
+        continue;
+      }
+
+      resilientFetch?.tracker.resetQuestion();
 
       const html = await readFile(path.join(dirA, "index.html"), "utf8");
       const doc = StubDocument.fromHtml(html, `${originA}/`);
@@ -647,20 +1116,23 @@ export async function runAuditSuite({
       globalThis.document = doc;
       globalThis.Option = StubOption;
 
+      const { Engine } = await import(`../sites/design-studio/runtime/engine.js?audit=${question.id}_${Date.now()}`);
+      const engine = new Engine({
+        originUrl: originA,
+        byokKey: activeKey,
+        routerOverride: activeRouter,
+      });
+
+      let consents = 0;
+      const beforeCalls = modelCallLog.length;
+
       try {
-        const { Engine } = await import(`../sites/design-studio/runtime/engine.js?audit=${question.id}_${Date.now()}`);
-        const engine = new Engine({
-          originUrl: originA,
-          byokKey: activeKey,
-          routerOverride: activeRouter,
-        });
         await engine.loadTop();
         const { App } = await import(`${new URL(`file:///${path.join(dirA, "script.js").replace(/\\/g, "/")}`).href}`);
         if (question.initialSample) {
           App.page.selectSample(question.initialSample, { orientationId: question.initialOrientation || null });
         }
 
-        let consents = 0;
         engine.onConsent = async (info) => {
           consents += 1;
           if (info.requestText.length > 140) {
@@ -680,11 +1152,36 @@ export async function runAuditSuite({
           return receipts;
         };
 
-        const beforeCalls = modelCallLog.length;
         const turnResult = await engine.runTurn(question.prompt);
+        const toolsCalled = extractToolsCalled(engine.trace.events, activeKey);
+        const modelCallsRecorded = mode === "stub"
+          ? modelCallLog.length - beforeCalls
+          : engine.trace.events.filter((e) => e.kind === "model_call" && (e.phase === "end" || e.phase === "fail")).length;
+        const retryCount = resilientFetch?.tracker.questionRetries || 0;
+        const nonRetryable = resilientFetch?.tracker.nonRetryableFailures[0] || null;
+        const exhausted = resilientFetch?.tracker.exhaustedFailures[0] || null;
+
+        if (nonRetryable) {
+          if (outFile && resultsById.size > 0) {
+            await writeReportAtomic(outFile, buildAuditReport({
+              mode,
+              modelName: resolvedModelName,
+              routerUrl: activeRouter,
+              minIntervalMs,
+              maxAttempts,
+              totalQuestions: qDoc.questions.length,
+              orderedQuestionIds,
+              resultsById,
+              modelCallLog,
+              startedAt,
+            }));
+          }
+          throw new Error(nonRetryable.message);
+        }
+
         const turnTraceToolResults = engine.trace.events
-          .filter((e) => e.phase === "end")
-          .map((e) => e.result ?? e.responsePayload ?? e.output ?? e);
+          .filter((e) => e.phase === "end" && (e.result !== undefined || e.responsePayload !== undefined || e.output !== undefined))
+          .map((e) => e.result ?? e.responsePayload ?? e.output);
 
         const audit = auditReply({
           question,
@@ -699,30 +1196,134 @@ export async function runAuditSuite({
           audit.missingPatterns.push(`Expected ${question.expectedConsentCount} consent card(s), saw ${consents}`);
         }
 
-        results.push({
+        const passed = audit.passed && consentCheckPassed;
+        let status = passed ? "PASS" : "FAIL";
+        let infraError = null;
+        if (!passed && exhausted) {
+          status = "INFRA_ERROR";
+          infraError = exhausted;
+        }
+
+        resultsById.set(question.id, {
           ...audit,
-          passed: audit.passed && consentCheckPassed,
-          replyText: turnResult.text,
+          status,
+          passed: status === "PASS",
+          replyText: redactSecrets(turnResult.text, activeKey),
+          toolsCalled,
           consents,
-          modelCallsRecorded: mode === "stub" ? modelCallLog.length - beforeCalls : engine.trace.events.filter((e) => e.kind === "model_call" && e.phase === "end").length,
+          modelCallsRecorded,
+          retryCount,
+          infraError,
+          resumed: false,
         });
+      } catch (turnErr) {
+        const toolsCalled = extractToolsCalled(engine.trace?.events || [], activeKey);
+        const modelCallsRecorded = mode === "stub"
+          ? modelCallLog.length - beforeCalls
+          : (engine.trace?.events || []).filter((e) => e.kind === "model_call" && (e.phase === "end" || e.phase === "fail")).length;
+        const retryCount = resilientFetch?.tracker.questionRetries || 0;
+        const nonRetryable = resilientFetch?.tracker.nonRetryableFailures[0] || null;
+        const exhausted = resilientFetch?.tracker.exhaustedFailures[0] || null;
+
+        if (nonRetryable || isNonRetryable4xxError(turnErr)) {
+          if (outFile && resultsById.size > 0) {
+            await writeReportAtomic(outFile, buildAuditReport({
+              mode,
+              modelName: resolvedModelName,
+              routerUrl: activeRouter,
+              minIntervalMs,
+              maxAttempts,
+              totalQuestions: qDoc.questions.length,
+              orderedQuestionIds,
+              resultsById,
+              modelCallLog,
+              startedAt,
+            }));
+          }
+          throw new Error(nonRetryable?.message || sanitizeSecretText(turnErr?.message || String(turnErr), activeKey));
+        }
+
+        if (exhausted || isRetryableInfraError(turnErr)) {
+          const infraError = exhausted || {
+            status: null,
+            attempts: retryCount + 1,
+            retryable: true,
+            message: sanitizeSecretText(turnErr?.message || String(turnErr), activeKey),
+          };
+          resultsById.set(question.id, {
+            questionId: question.id,
+            status: "INFRA_ERROR",
+            passed: false,
+            claimCount: 0,
+            ungroundedNumbers: [],
+            missingPatterns: [],
+            citationErrors: [],
+            unverifiedLeakErrors: [],
+            replyText: "",
+            toolsCalled,
+            consents,
+            modelCallsRecorded,
+            retryCount,
+            infraError,
+            resumed: false,
+          });
+        } else {
+          if (outFile && resultsById.size > 0) {
+            await writeReportAtomic(outFile, buildAuditReport({
+              mode,
+              modelName: resolvedModelName,
+              routerUrl: activeRouter,
+              minIntervalMs,
+              maxAttempts,
+              totalQuestions: qDoc.questions.length,
+              orderedQuestionIds,
+              resultsById,
+              modelCallLog,
+              startedAt,
+            }));
+          }
+          throw new Error(sanitizeSecretText(turnErr?.message || String(turnErr), activeKey));
+        }
       } finally {
         globalThis.window = origWin;
         globalThis.location = origLoc;
       }
+
+      if (outFile) {
+        await writeReportAtomic(outFile, buildAuditReport({
+          mode,
+          modelName: resolvedModelName,
+          routerUrl: activeRouter,
+          minIntervalMs,
+          maxAttempts,
+          totalQuestions: qDoc.questions.length,
+          orderedQuestionIds,
+          resultsById,
+          modelCallLog,
+          startedAt,
+        }));
+      }
+      onProgress?.({ type: "question_done", result: resultsById.get(question.id) });
     }
 
-    return {
-      schemaVersion: 1,
+    const finalReport = buildAuditReport({
       mode,
-      executedAt: new Date().toISOString(),
-      questionCount: results.length,
-      passedCount: results.filter((r) => r.passed).length,
-      failedCount: results.filter((r) => !r.passed).length,
+      modelName: resolvedModelName,
+      routerUrl: activeRouter,
+      minIntervalMs,
+      maxAttempts,
+      totalQuestions: qDoc.questions.length,
+      orderedQuestionIds,
+      resultsById,
       modelCallLog,
-      results,
-    };
+      startedAt,
+    });
+    if (outFile) {
+      await writeReportAtomic(outFile, finalReport);
+    }
+    return finalReport;
   } finally {
+    globalThis.fetch = origFetch;
     await Promise.all([stopProcess(procA), stopProcess(procB), stopProcess(procC)]);
     if (llmServer) await new Promise((res) => llmServer.close(res));
     await rm(tmpRoot, { recursive: true, force: true });
@@ -736,6 +1337,10 @@ if (isCli) {
   let modelName = null;
   let outFile = null;
   let envFile = DEFAULT_ENV_FILE;
+  let minIntervalMs = null;
+  let maxAttempts = DEFAULT_MAX_ATTEMPTS;
+  let resume = false;
+
   for (let i = 2; i < process.argv.length; i += 1) {
     const a = process.argv[i];
     if (a === "--mode") mode = process.argv[++i];
@@ -743,16 +1348,37 @@ if (isCli) {
     else if (a === "--model") modelName = process.argv[++i];
     else if (a === "--out") outFile = process.argv[++i];
     else if (a === "--env-file") envFile = path.resolve(process.argv[++i]);
+    else if (a === "--min-interval-ms") minIntervalMs = Number(process.argv[++i]);
+    else if (a === "--max-attempts") maxAttempts = Number(process.argv[++i]);
+    else if (a === "--resume") resume = true;
+    else throw new Error(`Unknown flag: ${a}`);
   }
-  const report = await runAuditSuite({ mode, routerUrl, modelName, envFile });
+
+  const effectiveInterval = minIntervalMs !== null ? minIntervalMs : (mode === "live" ? DEFAULT_MIN_INTERVAL_MS : 0);
+  const report = await runAuditSuite({
+    mode,
+    routerUrl,
+    modelName,
+    envFile,
+    outFile,
+    resume,
+    minIntervalMs: effectiveInterval,
+    maxAttempts,
+  });
+
   if (outFile) {
-    await writeFile(path.resolve(outFile), JSON.stringify(report, null, 2) + "\n", "utf8");
+    await writeReportAtomic(outFile, report);
   }
-  console.log(`Audit (${report.mode}): ${report.passedCount}/${report.questionCount} questions passed (${report.modelCallLog.length} logged stub model calls).`);
+  console.log(formatAuditSummary(report));
+  if (!report.complete) {
+    console.error(`Incomplete audit run: ${report.pendingCount} question(s) pending; partial results never pass.`);
+  }
   for (const r of report.results) {
-    if (!r.passed) {
+    if (r.status === "FAIL") {
       console.error(`FAIL ${r.questionId}:`, JSON.stringify(r));
+    } else if (r.status === "INFRA_ERROR") {
+      console.error(`INFRA_ERROR ${r.questionId}:`, JSON.stringify(r.infraError));
     }
   }
-  if (report.failedCount > 0) process.exitCode = 1;
+  if (!report.allPassed) process.exitCode = 1;
 }
