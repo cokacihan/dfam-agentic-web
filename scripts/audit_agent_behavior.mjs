@@ -388,8 +388,9 @@ export async function runAuditSuite({
               replySpec = { toolCalls: [{ id: "tc_ws_1", name: "website_evaluate_printability_quote", arguments: args }] };
             } else {
               const ev = JSON.parse(toolMsgs[0].content).result;
+              const wr = ev.designRuleChecks?.minWallRule;
               replySpec = {
-                content: `Printable=${ev.printable}; rule=${ev.designRuleChecks?.minWallRule?.ruleId || ""}; total=${ev.syntheticQuote?.totalPriceFormatted || "null"}; label=${ev.syntheticQuote?.quoteLabel || "NONE"}`,
+                content: `Printable=${ev.printable}; rule=${wr?.ruleId || ""} (${wr?.sourceMatchLabel || ""}; evidence=${wr?.evidenceType || ""}; scope=${wr?.scope || ""}); total=${ev.syntheticQuote?.totalPriceFormatted || "null"}; label=${ev.syntheticQuote?.quoteLabel || "NONE"}`,
               };
             }
           } else if (activeQuestionId === "Q1_active_analysis") {
@@ -425,7 +426,7 @@ export async function runAuditSuite({
               const w = rules.find((r) => r.id === "DFAM-FFF-WALL-MIN");
               const b = rules.find((r) => r.id === "DFAM-LPBF-BORE-UNSUP-MAX");
               replySpec = {
-                content: `Verified rules: ${w.id} (${w.operator} ${w.value} ${w.unit}, source: ${w.doiOrUrl}); ${b.id} (${b.operator} ${b.value} ${b.unit}, source: ${b.doiOrUrl}).`,
+                content: `Rules found in source: ${w.id} (${w.operator} ${w.value} ${w.unit}, evidenceType=${w.evidenceType}, scope=${w.scope}, condition: ${w.condition}, source: ${w.doiOrUrl}); ${b.id} (${b.operator} ${b.value} ${b.unit}, evidenceType=${b.evidenceType}, scope=${b.scope}, condition: ${b.condition}, source: ${b.doiOrUrl}).`,
               };
             }
           } else if (activeQuestionId === "Q5_unverified_rule") {
@@ -434,7 +435,7 @@ export async function runAuditSuite({
               const rules = JSON.parse(toolMsgs[0].content).result.rules;
               const u = rules.find((r) => r.id === "DFAM-SLA-ESCAPE-HOLE-UNVERIFIED");
               replySpec = {
-                content: `${u.id} has sourceMatchStatus=${u.sourceMatchStatus} (unverified): no open-access SLA drainage hole minimum threshold was retrieved in this repository, so no numeric limit can be given.`,
+                content: `${u.id} has sourceMatchStatus=${u.sourceMatchStatus} (not retrieved): no open-access SLA drainage hole source was retrieved in this repository, so no numeric limit can be given.`,
               };
             }
           } else if (activeQuestionId === "Q6_single_workshop_quote") {

@@ -15,7 +15,7 @@ class SiteActions {
     return {
       name: "get_design_rules",
       description:
-        "Read sourced open-access DfAM design rules with ruleId, numeric limit, condition, DOI/URL, and verificationStatus (verified or unverified).",
+        "Read sourced DfAM design rules with ruleId, numeric limit, evidenceType, scope, material, condition, sources[] DOIs, and sourceMatchStatus (found_in_source or not_retrieved).",
       effect: "read",
       inputSchema: {
         type: "object",

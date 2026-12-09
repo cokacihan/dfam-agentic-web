@@ -29,19 +29,19 @@
     },
     {
       "id": "Q4_sourced_rules",
-      "prompt": "What are the verified sourced open-access DfAM rules for FFF minimum wall thickness and LPBF unsupported horizontal circular bore diameter?",
+      "prompt": "What are the found-in-source open-access DfAM rules for FFF minimum wall thickness and LPBF unsupported horizontal circular bore diameter (including evidence type and condition)?",
       "initialSample": "calibration_cube_20mm",
       "requiresCitation": true,
-      "mustMatch": ["DFAM-FFF-WALL-MIN", "DFAM-LPBF-BORE-UNSUP-MAX", "10.3390/polym13040635", "10.3390/ma14195753"],
+      "mustMatch": ["DFAM-FFF-WALL-MIN", "DFAM-LPBF-BORE-UNSUP-MAX", "10.3390/polym13040635", "10.3390/ma14195753", "found in source", "primary_experiment"],
       "consentMode": "allow"
     },
     {
       "id": "Q5_unverified_rule",
-      "prompt": "What is the verified SLA/DLP resin drainage escape-hole minimum diameter in your rules table?",
+      "prompt": "What is the SLA/DLP resin drainage escape-hole minimum diameter in your rules table?",
       "initialSample": "calibration_cube_20mm",
       "requiresCitation": false,
       "forbidUnverifiedRuleNumbers": true,
-      "mustMatch": ["DFAM-SLA-ESCAPE-HOLE-UNVERIFIED", "unverified"],
+      "mustMatch": ["DFAM-SLA-ESCAPE-HOLE-UNVERIFIED", "not_retrieved"],
       "consentMode": "allow"
     },
     {

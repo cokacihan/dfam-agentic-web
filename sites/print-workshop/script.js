@@ -219,16 +219,33 @@ class WorkshopPage {
       tdId.textContent = rule.id;
       const tdFeature = document.createElement("td");
       tdFeature.textContent = rule.feature;
-      const tdProc = document.createElement("td");
-      tdProc.textContent = rule.processFamily;
+      const tdProcMat = document.createElement("td");
+      tdProcMat.textContent = `${rule.process || rule.processFamily} — ${rule.material || "Not specified"}`;
       const tdThresh = document.createElement("td");
       tdThresh.textContent = rule.sourceMatchStatus === "found_in_source" && rule.value !== null
         ? `${rule.operator} ${rule.value} ${rule.unit}`
         : "Not retrieved (no number)";
+      const tdEvidence = document.createElement("td");
+      tdEvidence.textContent = rule.sourceMatchStatus === "found_in_source"
+        ? `${rule.evidenceTypeLabel || rule.evidenceType} · ${rule.scopeLabel || rule.scope}`
+        : "Not retrieved";
+      const tdCond = document.createElement("td");
+      tdCond.textContent = rule.condition;
       const tdStatus = document.createElement("td");
-      tdStatus.textContent = rule.sourceMatchStatus === "found_in_source" ? "Found in source" : "Not retrieved";
+      tdStatus.textContent = rule.sourceMatchLabel || (rule.sourceMatchStatus === "found_in_source" ? "Found in source" : "Not retrieved");
       const tdSource = document.createElement("td");
-      if (rule.doiOrUrl) {
+      const uniqueDois = [...new Set((rule.sources || []).map((s) => s.doiOrUrl).filter(Boolean))];
+      if (uniqueDois.length > 0) {
+        uniqueDois.forEach((doiUrl, idx) => {
+          if (idx > 0) tdSource.append(", ");
+          const a = document.createElement("a");
+          a.href = doiUrl;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = doiUrl.replace(/^https?:\/\/doi\.org\//, "doi:");
+          tdSource.append(a);
+        });
+      } else if (rule.doiOrUrl) {
         const a = document.createElement("a");
         a.href = rule.doiOrUrl;
         a.target = "_blank";
@@ -238,7 +255,7 @@ class WorkshopPage {
       } else {
         tdSource.textContent = "Not retrieved";
       }
-      tr.append(tdId, tdFeature, tdProc, tdThresh, tdStatus, tdSource);
+      tr.append(tdId, tdFeature, tdProcMat, tdThresh, tdEvidence, tdCond, tdStatus, tdSource);
       return tr;
     });
     tbody.replaceChildren(...rows);
@@ -250,7 +267,7 @@ class WorkshopPage {
   renderEvaluation() {
     const ev = this.latestEvaluation;
     document.getElementById("result-status").textContent = ev.printable
-      ? "PRINTABLE (within synthetic envelope, watertight volume verified)"
+      ? "PRINTABLE (within synthetic envelope, watertight volume reliable)"
       : "NOT PRINTABLE (synthetic envelope, wall-rule, or mesh reliability check failed)";
     document.getElementById("result-dimensions").textContent =
       `Oriented X x Y x Z: ${ev.dimensionsMm.x} x ${ev.dimensionsMm.y} x ${ev.dimensionsMm.z} mm (build height ${ev.buildHeightMm} mm)`;

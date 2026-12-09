@@ -51,6 +51,7 @@ test("Stage 7: All required English engineering & release documents exist with z
     "docs/ARCHITECTURE.md",
     "docs/THREAT_MODEL.md",
     "docs/LIMITATIONS.md",
+    "docs/RULE_SOURCE_VERIFICATION.md",
     "docs/DEVPOST_DRAFT.md",
     "docs/DEMO_VIDEO_SCRIPT.md",
     "docs/AGENTIC_WEBSITES_PR_ENTRY.md",
@@ -60,5 +61,6 @@ test("Stage 7: All required English engineering & release documents exist with z
     const content = await readFile(path.join(ROOT, rel), "utf8");
     assert.ok(content.trim().length > 100 || rel.endsWith(".json"), `${rel} appears empty`);
     assert.ok(!/\bTODO\b/.test(content), `${rel} contains unresolved TODO`);
+    assert.doesNotMatch(content, /\b17 (?:literature-)?verified\b/i, `${rel} contains stale "17 verified" wording`);
   }
 });

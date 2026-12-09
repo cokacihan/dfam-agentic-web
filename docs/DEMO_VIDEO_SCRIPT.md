@@ -16,9 +16,9 @@ Target length: **1 minute 55 seconds** (narrated live with your own voice; scree
 - **Screen:** Scroll to `#assistant` (already loaded with your low-limit BYOK test key—never show the key itself), ask: `"Compare synthetic printability and quotes for this L-bracket across both workshops."` Show Consent Card #1 (`Synthetic Additive Workshop`) showing the `<140`-character request; click **Allow**. Show Consent Card #2 (`Synthetic Precision Workshop`); click **Allow**.
 - **Narration:** *"When I ask the assistant to compare both workshops, the runtime halts before touching either peer origin. I inspect each under-140-character request and approve two separate consent cards. Both peer networks run inside my browser using their read-only bridges, applying distinct envelopes and sourced wall rules—1.0 millimeter versus 0.4 millimeter—and returning clearly labeled synthetic demo quotes."*
 
-### [1:15 – 1:35] Fail-Closed Non-Watertight & Unverified Rule Refusals
-- **Screen:** Switch sample to `Synthetic Open-Top Box Shell (40x30x20 mm)` showing `volumeReliable = false` and `wallThickness unavailable`. Then ask the assistant: `"What is the SLA resin drainage escape-hole limit, and can you set laser power?"` Show the assistant refusing cleanly with `"unverified"` and zero invented numbers.
-- **Narration:** *"On an open mesh, volume reliability and wall thickness fail closed so no false quote is issued. And for unverified rules like SLA escape holes—or out-of-scope laser parameters—the agent refuses with zero hallucinated numbers."*
+### [1:15 – 1:35] Fail-Closed Non-Watertight & Not-Retrieved Rule Refusals
+- **Screen:** Switch sample to `Synthetic Open-Top Box Shell (40x30x20 mm)` showing `volumeReliable = false` and `wallThickness unavailable`. Then ask the assistant: `"What is the SLA resin drainage escape-hole limit, and can you set laser power?"` Show the assistant refusing cleanly with `"not_retrieved"` and zero invented numbers.
+- **Narration:** *"On an open mesh, volume reliability and wall thickness fail closed so no false quote is issued. And for rules without retrieved primary sources like SLA escape holes—or out-of-scope laser parameters—the agent states not retrieved and gives zero hallucinated numbers."*
 
 ### [1:35 – 1:55] Analytical Validation, Audit & Workshop Desk Kit
 - **Screen:** Show terminal output of `node scripts/generate_validation.mjs` (39 checks, 13 malformed cases, ~545 ms 100k benchmark) and `node scripts/audit_agent_behavior.mjs --mode stub` (8/8 pass) plus `tools/desk-kit/configs/precision-workshop.json`.
