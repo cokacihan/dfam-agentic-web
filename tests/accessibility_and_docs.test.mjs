@@ -46,6 +46,21 @@ test("Stage 7: All three sites satisfy keyboard, semantic table/ARIA, 375px CSS,
   assert.match(deskKitDoc, /github\.io/i);
   assert.match(deskKitDoc, /not separate origins/i);
   assert.match(deskKitDoc, /check_partner\.mjs/);
+
+  const svg = await readFile(path.join(ROOT, "docs/images/architecture-one-page.svg"), "utf8");
+  assert.ok(svg.trim().startsWith("<svg") && svg.trim().endsWith("</svg>"), "Invalid architecture-one-page.svg");
+
+  const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  for (const shot of [
+    "docs/images/design-studio.png",
+    "docs/images/design-studio-consent-card.png",
+    "docs/images/print-workshop.png",
+    "docs/images/precision-workshop.png",
+  ]) {
+    const buf = await readFile(path.join(ROOT, shot));
+    assert.ok(buf.byteLength > 10_000, `${shot} appears unexpectedly small (${buf.byteLength} bytes)`);
+    assert.deepEqual(buf.subarray(0, 8), pngMagic, `${shot} missing valid 8-byte PNG header`);
+  }
 });
 
 test("Stage 7: All required English engineering & release documents exist with zero placeholders outside templates", async () => {
@@ -72,4 +87,19 @@ test("Stage 7: All required English engineering & release documents exist with z
   assert.match(deskKitDoc, /github\.io/i);
   assert.match(deskKitDoc, /not separate origins/i);
   assert.match(deskKitDoc, /check_partner\.mjs/);
+
+  const svg = await readFile(path.join(ROOT, "docs/images/architecture-one-page.svg"), "utf8");
+  assert.ok(svg.trim().startsWith("<svg") && svg.trim().endsWith("</svg>"), "Invalid architecture-one-page.svg");
+
+  const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  for (const shot of [
+    "docs/images/design-studio.png",
+    "docs/images/design-studio-consent-card.png",
+    "docs/images/print-workshop.png",
+    "docs/images/precision-workshop.png",
+  ]) {
+    const buf = await readFile(path.join(ROOT, shot));
+    assert.ok(buf.byteLength > 10_000, `${shot} appears unexpectedly small (${buf.byteLength} bytes)`);
+    assert.deepEqual(buf.subarray(0, 8), pngMagic, `${shot} missing valid 8-byte PNG header`);
+  }
 });

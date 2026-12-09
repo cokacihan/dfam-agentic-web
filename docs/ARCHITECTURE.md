@@ -4,6 +4,8 @@ This project implements a multi-origin Open Agentic Web application for determin
 
 ## 1. Three-Origin System Topology
 
+![One-Page Multi-Origin Architecture Diagram](images/architecture-one-page.svg)
+
 ```mermaid
 flowchart LR
   Browser["Visitor Browser (CAD stays local)"]

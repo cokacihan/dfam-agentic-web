@@ -34,5 +34,13 @@ Our submission connects three independent static agentic websites running in the
 ## How We Built It & Challenges
 Built with zero external toolchains (`ES Modules` + `Node 24` + unmodified official `agentify-website` `runtime/` verified byte-identically via SHA-256 across all three sites). Key challenges solved included building a fast flat typed-array triangle BVH for synchronous-speed Web Worker wall-thickness & part-to-part support ray-clipping, eliminating pre-consent HTTP leaks by verifying Consent Card timing with server request JSONL logs, and separating the three origins across distinct hostnames to isolate BYOK credentials cleanly.
 
+## Architecture Diagram & Captured Screens
+
+- One-page Devpost architecture diagram: [architecture-one-page.svg](images/architecture-one-page.svg)
+- Design Studio (STL + Web Worker BVH + `three.js` preview): [design-studio.png](images/design-studio.png)
+- Design Studio Consent Card (`<140`-char preview before any peer HTTP contact): [design-studio-consent-card.png](images/design-studio-consent-card.png)
+- Synthetic Additive Workshop (`250 mm` envelope): [print-workshop.png](images/print-workshop.png)
+- Synthetic Precision Workshop (`180 mm` fine-feature envelope): [precision-workshop.png](images/precision-workshop.png)
+
 ## What's Next
 Connecting publisher-funded proxy endpoints for keyless visitors (keeping `mock: false` compliance), expanding open-access DfAM rule categories (such as retrieved SLA drainage papers), and extending the Desk Kit for STEP tessellation pipelines.

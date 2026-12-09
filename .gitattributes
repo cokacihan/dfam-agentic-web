@@ -8,6 +8,9 @@
 *.md text eol=lf
 _headers text eol=lf
 
+# Preserve exact binary bytes for PNG screenshots
+*.png binary
+
 # Preserve exact byte parity (-text) for copied official runtime/ and pinned three.js bundle on Windows (core.autocrlf=true).
 sites/*/runtime/** -text
 sites/design-studio/lib/three-0.170.0/** -text

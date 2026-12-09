@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" width="1600" height="960" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">Synthetic STL Design Studio — Multi-Origin Open Agentic Web Architecture</title>
+  <desc id="arch-desc">One-page Devpost architecture diagram showing browser-local STL/BVH geometry inspection on Design Studio, per-partner consent cards, SHA-256 fingerprint guard, read-only MessageChannel bridges to two Desk-Kit workshop origins, and strict privacy isolation of CAD bytes and BYOK keys.</desc>
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .panel { fill: #ffffff; stroke: #cbd5e1; stroke-width: 2; rx: 14; }
+      .header-bar { fill: #0f172a; }
+      .h1 { font: 700 28px system-ui, -apple-system, sans-serif; fill: #ffffff; }
+      .sub { font: 500 15px system-ui, -apple-system, sans-serif; fill: #cbd5e1; }
+      .sec-title { font: 700 19px system-ui, -apple-system, sans-serif; fill: #0f172a; }
+      .box-title { font: 700 15px system-ui, -apple-system, sans-serif; fill: #1e293b; }
+      .body { font: 400 13.5px system-ui, -apple-system, sans-serif; fill: #334155; }
+      .mono { font: 600 12.5px ui-monospace, SFMono-Regular, Consolas, monospace; fill: #0f172a; }
+      .badge-blue { fill: #dbeafe; stroke: #1d4ed8; stroke-width: 1.5; }
+      .badge-teal { fill: #ccfbf1; stroke: #0f766e; stroke-width: 1.5; }
+      .badge-amber { fill: #ffedd5; stroke: #9a3412; stroke-width: 1.5; }
+      .badge-gold { fill: #fef3c7; stroke: #d97706; stroke-width: 1.8; }
+      .badge-slate { fill: #f1f5f9; stroke: #475569; stroke-width: 1.5; }
+      .legend-box { fill: #fef2f2; stroke: #b91c1c; stroke-width: 2; rx: 12; }
+      .legend-title { font: 700 16px system-ui, -apple-system, sans-serif; fill: #7f1d1d; }
+      .arrow { stroke: #1d4ed8; stroke-width: 2.5; fill: none; marker-end: url(#arrowhead); }
+      .arrow-teal { stroke: #0f766e; stroke-width: 2.5; fill: none; marker-end: url(#arrowhead-teal); }
+      .arrow-amber { stroke: #9a3412; stroke-width: 2.5; fill: none; marker-end: url(#arrowhead-amber); }
+      .arrow-dashed { stroke: #475569; stroke-width: 2; stroke-dasharray: 7 5; fill: none; marker-end: url(#arrowhead-slate); }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#1d4ed8" />
+    </marker>
+    <marker id="arrowhead-teal" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0f766e" />
+    </marker>
+    <marker id="arrowhead-amber" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#9a3412" />
+    </marker>
+    <marker id="arrowhead-slate" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#475569" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1600" height="960" />
+
+  <!-- Top Header -->
+  <rect class="header-bar" x="0" y="0" width="1600" height="92" />
+  <text class="h1" x="40" y="42">Synthetic STL Design Studio — Open Agentic Web (Profile 0.3) Architecture</text>
+  <text class="sub" x="40" y="70">Browser-local Web Worker STL/BVH geometry analysis + consent-gated, SHA-256-guarded multi-workshop comparisons (unmodified official runtime/)</text>
+
+  <!-- Left Container: Visitor Browser + Caller Origin -->
+  <rect class="panel" x="36" y="116" width="600" height="656" />
+  <rect x="36" y="116" width="600" height="44" rx="14" fill="#1d4ed8" />
+  <text x="56" y="144" font="700 18px system-ui, sans-serif" fill="#ffffff">ORIGIN 1 — Synthetic STL Design Studio (Caller, 127.0.0.1:8080 / HTTPS)</text>
+
+  <!-- STL + Web Worker Box -->
+  <rect class="badge-blue" x="60" y="180" width="552" height="170" rx="10" />
+  <text class="sec-title" x="78" y="208">1. Zero-Key Browser-Local Geometry Engine</text>
+  <text class="body" x="78" y="232">• ASCII &amp; Binary STL parser (cap: 100,000 tris) + explicit unit scale (mm default / cm / in)</text>
+  <text class="body" x="78" y="254">• Web Worker (<tspan class="mono">js/stl-worker.js</tspan>): 2-manifold edge watertightness, signed volume (<tspan class="mono">volumeReliable</tspan>)</text>
+  <text class="body" x="78" y="276">• Flat typed-array BVH raycaster: min wall thickness (+/-45° opposite normal, eps=0.0001 mm)</text>
+  <text class="body" x="78" y="298">• 6-orientation overhang (&gt;45° excl. 0.05 mm build plate), projected support vol, synthetic layers</text>
+  <text class="body" x="78" y="320">• Local <tspan class="mono">three.js v0.170.0</tspan> (MIT) 3D preview + inline <tspan class="mono">"Not measured:"</tspan> notes on every output</text>
+
+  <!-- Sourced DfAM Rules Box -->
+  <rect class="badge-slate" x="60" y="366" width="552" height="118" rx="10" />
+  <text class="sec-title" x="78" y="394">2. Sourced Open-Access DfAM Rules (<tspan class="mono">data/dfam-design-rules.json</tspan> v2)</text>
+  <text class="body" x="78" y="418">• 17 <tspan class="mono">found_in_source</tspan> limits (9 primary experiments, 6 secondary compilations, 2 design choices</text>
+  <text class="body" x="78" y="438">  incl. 1 single-study observation) + 1 fail-closed <tspan class="mono">not_retrieved</tspan> SLA hole rule (<tspan class="mono">value: null</tspan>)</text>
+  <text class="body" x="78" y="460">• <tspan class="mono">verify_rule_sources.mjs</tspan>: 21/21 verbatim excerpts &amp; 21/21 DOIs matched against live NCBI XML</text>
+
+  <!-- Unmodified Runtime + Fingerprint Guard Box -->
+  <rect class="badge-blue" x="60" y="500" width="552" height="250" rx="10" />
+  <text class="sec-title" x="78" y="528">3. Unmodified Official <tspan class="mono">runtime/</tspan> (38 files) + Caller Safety Guard</text>
+  <text class="body" x="78" y="552">• <tspan class="mono">Engine</tspan> enforces <tspan class="mono">peer_policy.mode: "closed"</tspan>, cycle detection, &amp; 1-call-per-peer turn budget</text>
+  <text class="body" x="78" y="574">• <tspan class="mono">site-actions.js</tspan>: <tspan class="mono">local-only</tspan> read/write actions (<tspan class="mono">get_design_state</tspan>, <tspan class="mono">get_design_rules</tspan>, etc.)</text>
+  <text class="body" x="78" y="596">• <tspan class="mono">PartnerFingerprintGuard</tspan> (<tspan class="mono">js/partner-fingerprint-guard.js</tspan>): wraps <tspan class="mono">resolveRemote</tspan> externally</text>
+  <text class="body" x="78" y="618">  without editing <tspan class="mono">runtime/</tspan>; SHA-256 hashes partner CORS files &amp; revokes Always Allow on change</text>
+  <text class="body" x="78" y="644">• Deployment pipeline: <tspan class="mono">configure_deployment.mjs</tspan> + <tspan class="mono">build_deploy.mjs -&gt; dist/&lt;site&gt;/</tspan></text>
+  <text class="body" x="78" y="666">• Behavior audit: <tspan class="mono">audit_agent_behavior.mjs</tspan> (8/8 pass, 0 ungrounded claims) + <tspan class="mono">dev_stub_router.mjs</tspan></text>
+  <text class="mono" x="78" y="698">mock: false | linking.imports: [] | no &lt;link rel="agent-manifest"&gt; | sandbox CSP strict</text>
+
+  <!-- Middle Column: Consent & Router Gateways -->
+  <rect class="badge-gold" x="690" y="236" width="286" height="196" rx="12" />
+  <text class="sec-title" x="710" y="268">Consent Card Gate</text>
+  <text class="body" x="710" y="294">• Halts BEFORE any peer HTTP GET</text>
+  <text class="body" x="710" y="316">• Shows &lt;140-char scalar request</text>
+  <text class="body" x="710" y="338">  (dims, true vol, orient, wall, qty)</text>
+  <text class="body" x="710" y="362">• Separate approval per workshop</text>
+  <text class="body" x="710" y="384">• Re-prompts on SHA-256 change</text>
+  <text class="mono" x="710" y="410">Pre-consent peer HTTP = 0 bytes</text>
+
+  <rect class="badge-slate" x="690" y="490" width="286" height="192" rx="12" />
+  <text class="sec-title" x="710" y="522">Visitor BYOK LLM Router</text>
+  <text class="body" x="710" y="548">• OpenAI-compatible HTTPS router</text>
+  <text class="body" x="710" y="570">  or local <tspan class="mono">dev_stub_router.mjs</tspan></text>
+  <text class="body" x="710" y="592">  (<tspan class="mono">X-Nsdeploy-LLM-Route: mock</tspan>)</text>
+  <text class="body" x="710" y="616">• Receives <tspan class="mono">Authorization: Bearer</tspan></text>
+  <text class="body" x="710" y="638">  ONLY; never sent to workshops</text>
+  <text class="mono" x="710" y="664">Caller controls peer model &amp; steps</text>
+
+  <!-- Arrows Center -->
+  <path class="arrow" d="M 612 310 L 686 310" />
+  <text class="mono" x="622" y="300">peer call</text>
+  <path class="arrow-dashed" d="M 612 586 L 686 586" />
+  <text class="mono" x="618" y="576">BYOK</text>
+
+  <!-- Right Top: Print Workshop -->
+  <rect class="panel" x="1030" y="116" width="534" height="312" />
+  <rect x="1030" y="116" width="534" height="42" rx="14" fill="#0f766e" />
+  <text x="1048" y="143" font="700 17px system-ui, sans-serif" fill="#ffffff">ORIGIN 2 — Synthetic Additive Workshop (localhost:8081)</text>
+  <rect class="badge-teal" x="1050" y="174" width="494" height="236" rx="10" />
+  <text class="box-title" x="1068" y="200">Desk-Kit Generated JSON Peer (<tspan class="mono">configs/print-workshop.json</tspan>)</text>
+  <text class="body" x="1068" y="224">• Synthetic envelope: 250 x 250 x 250 mm (min axis 2 mm, qty 1-100)</text>
+  <text class="body" x="1068" y="246">• Requires <tspan class="mono">volumeReliable === true</tspan> (rejects open/inverted meshes)</text>
+  <text class="body" x="1068" y="268">• Checks wall vs <tspan class="mono">DFAM-FFF-WALL-MIN</tspan> (&gt;= 1.0 mm, DOI 10.3390/polym13040635)</text>
+  <text class="body" x="1068" y="290">• Pricing: setup + vol*rate + Z*height + overhang + support</text>
+  <text class="body" x="1068" y="312">• Read-only <tspan class="mono">MessageChannel</tspan> bridge (<tspan class="mono">callerOrigins</tspan> allowlisted only)</text>
+  <text class="mono" x="1068" y="340">  get_workshop_state | evaluate_printability_quote (effect: read)</text>
+  <text class="body" x="1068" y="366">• Top-level calculator writes remain <tspan class="mono">local-only</tspan> on workshop page</text>
+  <text class="mono" x="1068" y="392">Label: SYNTHETIC DEMO QUOTE — NOT A COMMERCIAL OFFER</text>
+
+  <!-- Right Bottom: Precision Workshop -->
+  <rect class="panel" x="1030" y="458" width="534" height="314" />
+  <rect x="1030" y="458" width="534" height="42" rx="14" fill="#9a3412" />
+  <text x="1048" y="485" font="700 17px system-ui, sans-serif" fill="#ffffff">ORIGIN 3 — Synthetic Precision Workshop ([::1]:8083)</text>
+  <rect class="badge-amber" x="1050" y="516" width="494" height="238" rx="10" />
+  <text class="box-title" x="1068" y="542">Desk-Kit Generated JSON Peer (<tspan class="mono">configs/precision-workshop.json</tspan>)</text>
+  <text class="body" x="1068" y="566">• Tighter synthetic envelope: 180 x 180 x 200 mm (min axis 1 mm)</text>
+  <text class="body" x="1068" y="588">• Distinct IPv6 loopback / HTTPS origin (cookie &amp; bridge isolated)</text>
+  <text class="body" x="1068" y="610">• Checks wall vs <tspan class="mono">DFAM-LPBF-WALL-HYBRID</tspan> (&gt;= 0.4 mm, DOI 10.3390/ma14195753)</text>
+  <text class="body" x="1068" y="632">• Runs inside caller browser via <tspan class="mono">fetch-and-run-locally</tspan> after Consent #2</text>
+  <text class="body" x="1068" y="654">• Read-only iframe bridge shares identical contract via <tspan class="mono">workshop-rules.js</tspan></text>
+  <text class="mono" x="1068" y="682">  get_workshop_state | evaluate_printability_quote (effect: read)</text>
+  <text class="body" x="1068" y="708">• Reproducible in 10 min via <tspan class="mono">docs/DESK_KIT.md</tspan> (separate origin required)</text>
+  <text class="mono" x="1068" y="736">Label: SYNTHETIC DEMO QUOTE — NOT A COMMERCIAL OFFER</text>
+
+  <!-- Arrows from Consent Gate to Peer Workshops -->
+  <path class="arrow-teal" d="M 976 286 L 1026 286" />
+  <text class="mono" x="980" y="274">Allow</text>
+  <path class="arrow-amber" d="M 976 374 L 1002 374 L 1002 586 L 1026 586" />
+  <text class="mono" x="980" y="362">Allow #2</text>
+
+  <!-- Bottom Security / Privacy Boundary Legend -->
+  <rect class="legend-box" x="36" y="794" width="1528" height="142" />
+  <text class="legend-title" x="60" y="824">Privacy, Trust &amp; Integrity Boundaries (What Never Leaves Browser / Never Appears in Repository)</text>
+  <text class="body" x="60" y="852">1. <tspan font-weight="700">Raw STL Geometry Never Leaves Design Studio Browser Memory:</tspan> Triangle buffers stay inside <tspan class="mono">stl-worker.js</tspan> and <tspan class="mono">three.js</tspan>; peers only receive consented scalar dimensions, true volume, overhang, wall, and qty.</text>
+  <text class="body" x="60" y="876">2. <tspan font-weight="700">Zero API Keys or Private Data Sent to Peers:</tspan> <tspan class="mono">sly_data</tspan> is stripped (<tspan class="mono">{}</tspan>) on every <tspan class="mono">remote_call</tspan>; HTTP logs verify zero <tspan class="mono">Authorization</tspan> headers reach workshop servers.</text>
+  <text class="body" x="60" y="900">3. <tspan font-weight="700">Zero Real Machine Recipes / Unverified Hallucinations:</tspan> No laser watts, scan speeds, hatch spacings, or nozzle/bed temps exist anywhere; <tspan class="mono">not_retrieved</tspan> SLA rule carries <tspan class="mono">value: null</tspan>.</text>
+  <text class="body" x="60" y="924">4. <tspan font-weight="700">Distinct Origins Enforced:</tspan> Three separate origins isolate CORS, <tspan class="mono">byok.js</tspan> cookies, and hidden bridge iframes; official <tspan class="mono">runtime/</tspan> (38 files) remains SHA-256 byte-identical to upstream.</text>
+</svg>

@@ -55,6 +55,8 @@ sites/
 docs/
   ARCHITECTURE.md                      System topology, data flows, Desk Kit & Worker pipeline
   DESK_KIT.md                          10-minute guide to publish & verify a custom Desk Kit workshop
+  RULE_SOURCE_VERIFICATION.md          Generated verbatim match matrix (21/21 excerpts & DOIs)
+  images/                              Architecture SVG + captured live UI screenshots (4 PNGs)
   THREAT_MODEL.md                      Cross-site field inventory, 140-char consent card, CAD local retention
   LIMITATIONS.md                       Measured vs unmeasured boundaries, literature vs process limits
   DEVPOST_DRAFT.md                     Submission summary draft
@@ -84,7 +86,7 @@ Note on BYOK chat: Both sites' STL analyzers, 3D viewer, sourced DfAM tables, an
 
 ## Keyless Interactive Browser Testing (Local STUB Router)
 
-If you want to inspect the live browser chat loop, tool calls, and cross-origin **Consent Cards** without spending a real API key, run the local explicitly labeled stub router alongside the three sites (`X-Nsdeploy-LLM-Route: mock` causes the unmodified runtime to display its amber `⚠ MOCK LLM — no real model` badge):
+If you want to inspect the live browser chat loop, tool calls, and cross-origin **Consent Cards** without spending a real API key, run the local explicitly labeled stub router alongside the three sites (`X-Nsdeploy-LLM-Route: mock` + `"model": "neuro-san-mock-dev-stub"` ensures the unmodified runtime flags `mock: true` / `LLM ROUTING ERROR — peer used mock` on `"mock": false` manifests rather than ever claiming `real LLM`):
 
 > [!WARNING]
 > `scripts/dev_stub_router.mjs` is **NOT an AI model** — every response is prefixed `[STUB — scripted local replies, NOT a real AI model]` and only exercises deterministic UI tool wiring and consent cards for local testing. All deployed site manifests remain `"mock": false`.
@@ -104,6 +106,17 @@ If you want to inspect the live browser chat loop, tool calls, and cross-origin 
 
 - **No Keyless `mock: true` / Fake Chat Replies (`mock: false`):** Official `SKILL.md` (`#2 Design the network`) specifies *"no `demo_mode`; facts only from tool results"* and `references/bundle_and_hosting.md` specifies `` `mock: false` for a real site ``. `runtime/llm.js` (`browserMockCompletion`) only passes raw text to the first available tool and returns an unstructured `(mock summary)` string. To prevent fabricated or misleading agent chat responses, `"mock": false` is enforced everywhere, and keyless visitors operate the deterministic browser UI directly.
 - **No Visitor-Entered Partner URLs (`linking.imports: []`):** Official `references/linking.md` explicitly instructs *"Never use `link_slots` for a partner: an unbound slot makes the chat ask the visitor for a URL. Leave `linking.imports` empty"*, and `scripts/build_network.mjs` emits warnings for non-empty `link_slots` or `linking.imports`. Furthermore, `runtime/engine.js` (`resolveLink`) fetches manifest JSON from a visitor-typed URL before consent and adds its origin to `runtimeAllowedPeers`, weakening `peer_policy.mode: "closed"`. Therefore, partner workshops remain statically allowlisted in `allowed_peers`.
+
+## Architecture Diagram & Live Screenshots
+
+![One-Page Architecture Diagram](docs/images/architecture-one-page.svg)
+
+| Screen | Screenshot |
+|---|---|
+| Design Studio (Web Worker BVH + `three.js` `-Z_UP` overhang preview) | ![Design Studio](docs/images/design-studio.png) |
+| Design Studio Consent Card (`<140`-char request, pre-contact gate) | ![Design Studio Consent Card](docs/images/design-studio-consent-card.png) |
+| Synthetic Additive Workshop (`250 mm` envelope + sourced DfAM rules) | ![Print Workshop](docs/images/print-workshop.png) |
+| Synthetic Precision Workshop (`180 mm` envelope + `DFAM-LPBF-WALL-HYBRID`) | ![Precision Workshop](docs/images/precision-workshop.png) |
 
 ## Verification, Validation & Audit Commands
 
