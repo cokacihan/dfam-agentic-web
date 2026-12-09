@@ -55,6 +55,24 @@ class SiteActions {
           maximum: 50000000,
           description: "Unsupported overhang area excluding the build plate in mm2.",
         },
+        supportVolumeCm3: {
+          type: "number",
+          minimum: 0,
+          maximum: 100000,
+          description: "Optional estimated projected support volume in cm3.",
+        },
+        minWallThicknessMm: {
+          type: "number",
+          minimum: 0.001,
+          maximum: 5000,
+          description: "Optional measured BVH minimum wall thickness in mm.",
+        },
+        layerCount: {
+          type: "integer",
+          minimum: 1,
+          maximum: 1000000,
+          description: "Optional synthetic nominal layer count.",
+        },
         materialId: {
           type: "string",
           enum: App.page.materialIds(),

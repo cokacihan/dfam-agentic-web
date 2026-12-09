@@ -6,8 +6,28 @@ import { App } from "./script.js";
 class SiteActions {
   static registerActions(actions) {
     actions.register(SiteActions.readStateAction());
+    actions.register(SiteActions.readDesignRulesAction());
     actions.register(SiteActions.selectSampleAction());
     actions.register(SiteActions.setInspectionOptionsAction());
+  }
+
+  static readDesignRulesAction() {
+    return {
+      name: "get_design_rules",
+      description:
+        "Read sourced open-access DfAM design rules with ruleId, numeric limit, condition, DOI/URL, and verificationStatus (verified or unverified).",
+      effect: "read",
+      inputSchema: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+      execute: SiteActions.readDesignRules,
+    };
+  }
+
+  static readDesignRules() {
+    return App.page.getDesignRules();
   }
 
   static readStateAction() {

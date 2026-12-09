@@ -6,6 +6,7 @@ import {
   SUPPORTED_UNITS,
   SYNTHETIC_STL_SAMPLES,
 } from "./js/stl-bounding-box.js";
+import { DesignRulesCatalog } from "./js/design-rules-loader.js";
 import { StlViewer } from "./js/stl-viewer.js";
 
 /**
@@ -77,6 +78,7 @@ class DesignStudioPage {
     sampleSelect.value = initialId;
     this.selectSample(initialId, { unit: "mm", nominalSliceStepMm: this.selectedSliceStepMm });
     this.version = 0;
+    this.renderDesignRules();
 
     document.getElementById("load-sample-btn").addEventListener("click", async () => {
       const sampleId = document.getElementById("sample-select").value;
@@ -257,6 +259,56 @@ class DesignStudioPage {
       description: sample.description,
       isSynthetic: sample.isSynthetic,
     }));
+  }
+
+  /**
+   * Return sourced open-access DfAM design rules table with verification status and DOIs.
+   *
+   * @returns {object}
+   */
+  getDesignRules() {
+    return structuredClone({
+      schemaVersion: DesignRulesCatalog.SCHEMA_VERSION,
+      syntheticDisclaimer: DesignRulesCatalog.SYNTHETIC_DISCLAIMER,
+      rules: DesignRulesCatalog.listAll(),
+    });
+  }
+
+  /**
+   * Render sourced open-access DfAM rules table into the DOM.
+   */
+  renderDesignRules() {
+    const tbody = document.getElementById("design-rules-body");
+    if (!tbody) return;
+    const rows = DesignRulesCatalog.listAll().map((rule) => {
+      const tr = document.createElement("tr");
+      const tdId = document.createElement("td");
+      tdId.textContent = rule.id;
+      const tdFeature = document.createElement("td");
+      tdFeature.textContent = rule.feature;
+      const tdProc = document.createElement("td");
+      tdProc.textContent = rule.processFamily;
+      const tdThresh = document.createElement("td");
+      tdThresh.textContent = rule.verificationStatus === "verified" && rule.value !== null
+        ? `${rule.operator} ${rule.value} ${rule.unit}`
+        : "Unverified (no number)";
+      const tdStatus = document.createElement("td");
+      tdStatus.textContent = rule.verificationStatus === "verified" ? "Verified" : "Unverified";
+      const tdSource = document.createElement("td");
+      if (rule.doiOrUrl) {
+        const a = document.createElement("a");
+        a.href = rule.doiOrUrl;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = rule.doiOrUrl.replace(/^https?:\/\/doi\.org\//, "doi:");
+        tdSource.append(a);
+      } else {
+        tdSource.textContent = "Not retrieved";
+      }
+      tr.append(tdId, tdFeature, tdProc, tdThresh, tdStatus, tdSource);
+      return tr;
+    });
+    tbody.replaceChildren(...rows);
   }
 
   /**

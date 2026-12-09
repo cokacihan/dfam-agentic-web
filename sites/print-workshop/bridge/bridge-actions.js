@@ -44,6 +44,9 @@ class BridgeActions {
       maxQuantity: WorkshopRules.MAX_QUANTITY,
       orientations: WorkshopRules.orientationIds(),
       materials: WorkshopRules.listMaterials(),
+      minWallRuleId: WorkshopRules.MIN_WALL_RULE_ID,
+      overhangRuleId: WorkshopRules.OVERHANG_RULE_ID,
+      designRules: WorkshopRules.listDesignRules(),
       notMeasured: { ...WorkshopRules.NOT_MEASURED_NOTES },
     };
   }
@@ -99,6 +102,24 @@ class BridgeActions {
             minimum: 0,
             maximum: 50000000,
             description: "Unsupported overhang area excluding the build plate in mm2.",
+          },
+          supportVolumeCm3: {
+            type: "number",
+            minimum: 0,
+            maximum: 100000,
+            description: "Optional estimated projected column support volume in cm3.",
+          },
+          minWallThicknessMm: {
+            type: "number",
+            minimum: 0.001,
+            maximum: 5000,
+            description: "Optional measured BVH minimum wall thickness in mm for sourced DfAM rule checks.",
+          },
+          layerCount: {
+            type: "integer",
+            minimum: 1,
+            maximum: 1000000,
+            description: "Optional synthetic nominal layer count.",
           },
           materialId: {
             type: "string",

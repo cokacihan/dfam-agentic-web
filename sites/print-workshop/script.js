@@ -60,6 +60,7 @@ class WorkshopPage {
     orientationSelect.replaceChildren(...orientOptions);
 
     this.syncInputsToDom();
+    this.renderDesignRules();
     this.renderEvaluation();
 
     const form = document.getElementById("quote-form");
@@ -105,6 +106,9 @@ class WorkshopPage {
       maxQuantity: WorkshopRules.MAX_QUANTITY,
       orientations: WorkshopRules.orientationIds(),
       materials: WorkshopRules.listMaterials(),
+      minWallRuleId: WorkshopRules.MIN_WALL_RULE_ID,
+      overhangRuleId: WorkshopRules.OVERHANG_RULE_ID,
+      designRules: WorkshopRules.listDesignRules(),
       currentInputs: this.currentInputs,
       latestEvaluation: this.latestEvaluation,
       notMeasured: WorkshopRules.NOT_MEASURED_NOTES,
@@ -153,6 +157,7 @@ class WorkshopPage {
     this.version += 1;
     this.clearError();
     this.syncInputsToDom();
+    this.renderDesignRules();
     this.renderEvaluation();
     return {
       ok: true,
@@ -200,6 +205,43 @@ class WorkshopPage {
   }
 
   /**
+   * Render sourced open-access DfAM rules referenced by this workshop configuration.
+   */
+  renderDesignRules() {
+    const tbody = document.getElementById("design-rules-body");
+    if (!tbody) return;
+    const rows = WorkshopRules.listDesignRules(true).map((rule) => {
+      const tr = document.createElement("tr");
+      const tdId = document.createElement("td");
+      tdId.textContent = rule.id;
+      const tdFeature = document.createElement("td");
+      tdFeature.textContent = rule.feature;
+      const tdProc = document.createElement("td");
+      tdProc.textContent = rule.processFamily;
+      const tdThresh = document.createElement("td");
+      tdThresh.textContent = rule.verificationStatus === "verified" && rule.value !== null
+        ? `${rule.operator} ${rule.value} ${rule.unit}`
+        : "Unverified (no number)";
+      const tdStatus = document.createElement("td");
+      tdStatus.textContent = rule.verificationStatus === "verified" ? "Verified" : "Unverified";
+      const tdSource = document.createElement("td");
+      if (rule.doiOrUrl) {
+        const a = document.createElement("a");
+        a.href = rule.doiOrUrl;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = rule.doiOrUrl.replace(/^https?:\/\/doi\.org\//, "doi:");
+        tdSource.append(a);
+      } else {
+        tdSource.textContent = "Not retrieved";
+      }
+      tr.append(tdId, tdFeature, tdProc, tdThresh, tdStatus, tdSource);
+      return tr;
+    });
+    tbody.replaceChildren(...rows);
+  }
+
+  /**
    * Render latestEvaluation and per-field single-line notMeasured notes into the result panel.
    */
   renderEvaluation() {
@@ -227,12 +269,16 @@ class WorkshopPage {
       document.getElementById("result-quote").textContent =
         `${ev.syntheticQuote.totalPriceFormatted} (${ev.syntheticQuote.unitPriceFormatted} x ${ev.syntheticQuote.quantity}, ~${ev.syntheticQuote.estimatedLeadDays} days)`;
       document.getElementById("result-breakdown").textContent =
-        `Unit breakdown: setup $${(b.setupCents / 100).toFixed(2)} + volume $${(b.volumeCostCents / 100).toFixed(2)} + Z-height $${(b.heightCostCents / 100).toFixed(2)} + overhang $${(b.overhangCostCents / 100).toFixed(2)}`;
+        `Unit breakdown: setup $${(b.setupCents / 100).toFixed(2)} + volume $${(b.volumeCostCents / 100).toFixed(2)} + Z-height $${(b.heightCostCents / 100).toFixed(2)} + overhang $${(b.overhangCostCents / 100).toFixed(2)} + support $${((b.supportCostCents || 0) / 100).toFixed(2)}`;
       document.getElementById("result-label").textContent = ev.syntheticQuote.quoteLabel;
     } else {
       document.getElementById("result-quote").textContent = "Not available — envelope or mesh reliability check failed";
       document.getElementById("result-breakdown").textContent = "—";
       document.getElementById("result-label").textContent = "NO QUOTE ISSUED";
+    }
+    const ruleCheckEl = document.getElementById("result-rule-check");
+    if (ruleCheckEl && ev.designRuleChecks?.minWallRule) {
+      ruleCheckEl.textContent = ev.designRuleChecks.minWallRule.note;
     }
     document.getElementById("note-quote").textContent = ev.notMeasured.quote;
 

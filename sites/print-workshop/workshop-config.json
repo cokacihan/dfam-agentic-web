@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "workshopId": "print-workshop",
+  "networkName": "print_workshop_assistant",
+  "frontMan": "print_workshop_assistant",
+  "syntheticProfileId": "SYNTHETIC_VOLUME_ORIENTATION_250",
+  "siteTitle": "Synthetic Additive Workshop",
+  "brand": "Synthetic Additive Workshop Assistant",
+  "eyebrow": "Open Agentic Web — Workshop Origin (Peer)",
+  "themePrimary": "#0f766e",
+  "headerBg": "#0f2930",
+  "eyebrowColor": "#99f6e4",
+  "workshopUrl": "http://localhost:8081/",
+  "syntheticDisclaimer": "All envelope limits and quotes on this site are deterministic synthetic demo calculations based on true mesh volume, orientation, and support volume. DfAM design-rule citations come from sourced open-access papers. No real machine, laser, or manufacturing process parameters are used.",
+  "envelopeLimitMm": {
+    "x": 250,
+    "y": 250,
+    "z": 250
+  },
+  "minAxisMm": 2,
+  "maxInputMm": 5000,
+  "maxOverhangMm2": 50000000,
+  "maxQuantity": 100,
+  "volumeBoundToleranceCm3": 0.05,
+  "minWallRuleId": "DFAM-FFF-WALL-MIN",
+  "overhangRuleId": "DFAM-FFF-OVERHANG-45",
+  "referencedRuleIds": [
+    "DFAM-FFF-WALL-CONTOUR",
+    "DFAM-FFF-WALL-MIN",
+    "DFAM-FFF-FLOOR-MIN",
+    "DFAM-FFF-HOLE-MIN",
+    "DFAM-FFF-CYL-MIN",
+    "DFAM-FFF-OVERHANG-45",
+    "DFAM-FFF-BRIDGE-SPAN",
+    "DFAM-SLA-ESCAPE-HOLE-UNVERIFIED"
+  ],
+  "materials": [
+    {
+      "id": "synthetic_polymer_standard",
+      "name": "Synthetic Standard Polymer (Demo)",
+      "setupCents": 600,
+      "rateCentsPerCm3": 22,
+      "heightRateCentsPerMm": 4,
+      "overhangRateCentsPerCm2": 6,
+      "supportRateCentsPerCm3": 8,
+      "baseLeadDays": 2
+    },
+    {
+      "id": "synthetic_resin_detail",
+      "name": "Synthetic Detail Resin (Demo)",
+      "setupCents": 950,
+      "rateCentsPerCm3": 38,
+      "heightRateCentsPerMm": 7,
+      "overhangRateCentsPerCm2": 10,
+      "supportRateCentsPerCm3": 14,
+      "baseLeadDays": 3
+    }
+  ],
+  "notMeasuredNotes": {
+    "envelopeFit": "Not measured: Trapped internal powder/resin drainage, thermal warping, and build-plate clamp keep-out zones are not checked.",
+    "volumeAndOrientation": "Not measured: Slicer infill percentage, multi-part tray nesting, and anisotropic peel forces are not simulated.",
+    "quote": "Not measured: Real machine or laser parameters, post-processing labor, live queue load, taxes, and shipping are not included."
+  }
+}

@@ -1,30 +1,62 @@
 /**
- * Pure deterministic synthetic printability and quote rules for the workshop.
+ * Pure deterministic synthetic printability and quote rules for a workshop,
+ * dynamically loaded from JSON (../workshop-config.json and ../data/dfam-design-rules.json).
  *
- * Phase 2 scope:
- * - Evaluates oriented bounding-box fit against a synthetic 250 x 250 x 250 mm envelope
- * - Requires a reliable watertight mesh volume (volumeReliable === true) to issue a quote
- * - Computes explicitly labeled synthetic demo quotes from TRUE MESH VOLUME and ORIENTATION
- *   (build height + non-build-plate overhang area), NOT bounding-box volume
- * - Emits single-line "notMeasured" disclosures for every output group
+ * Works identically in browser windows, hidden cross-origin action-bridge iframes (HTTP),
+ * and Node ESM tests (file://) via loadJsonRelative().
  *
  * Contains no real machine, laser, or manufacturing process parameters.
  */
+
+async function loadJsonRelative(relativePath) {
+  const url = new URL(relativePath, import.meta.url);
+  if (url.protocol === "file:") {
+    const { readFile } = await import("node:fs/promises");
+    return JSON.parse(await readFile(url, "utf8"));
+  }
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Failed to load ${url.href}: HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+const CONFIG = await loadJsonRelative("../workshop-config.json");
+const RULES_DOC = await loadJsonRelative("../data/dfam-design-rules.json");
+
+const RULES_BY_ID = new Map(
+  (RULES_DOC.rules || []).map((rule) => [rule.id, Object.freeze({ ...rule })]),
+);
+
+const MATERIALS_MAP = {};
+for (const mat of CONFIG.materials || []) {
+  MATERIALS_MAP[mat.id] = Object.freeze({ ...mat });
+}
+
 export class WorkshopRules {
-  static SYNTHETIC_PROFILE_ID = "SYNTHETIC_VOLUME_ORIENTATION_250";
+  static WORKSHOP_CONFIG = Object.freeze(structuredClone(CONFIG));
 
-  static ENVELOPE_LIMIT_MM = Object.freeze({ x: 250, y: 250, z: 250 });
+  static SYNTHETIC_PROFILE_ID = CONFIG.syntheticProfileId;
 
-  static MIN_AXIS_MM = 2;
+  static ENVELOPE_LIMIT_MM = Object.freeze({ ...CONFIG.envelopeLimitMm });
 
-  static MAX_INPUT_MM = 5000;
+  static MIN_AXIS_MM = CONFIG.minAxisMm;
 
-  static MAX_OVERHANG_MM2 = 50_000_000;
+  static MAX_INPUT_MM = CONFIG.maxInputMm;
 
-  static MAX_QUANTITY = 100;
+  static MAX_OVERHANG_MM2 = CONFIG.maxOverhangMm2;
 
-  // Small rounding headroom (cm^3) when validating that true mesh volume <= oriented bounding-box volume.
-  static VOLUME_BOUND_TOLERANCE_CM3 = 0.05;
+  static MAX_SUPPORT_CM3 = 100_000;
+
+  static MAX_QUANTITY = CONFIG.maxQuantity;
+
+  static VOLUME_BOUND_TOLERANCE_CM3 = CONFIG.volumeBoundToleranceCm3;
+
+  static MIN_WALL_RULE_ID = CONFIG.minWallRuleId;
+
+  static OVERHANG_RULE_ID = CONFIG.overhangRuleId;
+
+  static REFERENCED_RULE_IDS = Object.freeze([...(CONFIG.referencedRuleIds || [])]);
 
   static SUPPORTED_ORIENTATIONS = Object.freeze([
     "+Z_UP",
@@ -35,42 +67,15 @@ export class WorkshopRules {
     "-X_UP",
   ]);
 
-  static SYNTHETIC_MATERIALS = Object.freeze({
-    synthetic_polymer_standard: Object.freeze({
-      id: "synthetic_polymer_standard",
-      name: "Synthetic Standard Polymer (Demo)",
-      setupCents: 600,
-      rateCentsPerCm3: 22,
-      heightRateCentsPerMm: 4,
-      overhangRateCentsPerCm2: 6,
-      baseLeadDays: 2,
-    }),
-    synthetic_resin_detail: Object.freeze({
-      id: "synthetic_resin_detail",
-      name: "Synthetic Detail Resin (Demo)",
-      setupCents: 950,
-      rateCentsPerCm3: 38,
-      heightRateCentsPerMm: 7,
-      overhangRateCentsPerCm2: 10,
-      baseLeadDays: 3,
-    }),
-  });
+  static SYNTHETIC_MATERIALS = Object.freeze(MATERIALS_MAP);
 
   static PAGE_FACTS = Object.freeze({
-    siteTitle: "Synthetic Additive Workshop",
-    syntheticDisclaimer:
-      "All envelope limits and quotes on this site are deterministic synthetic demo calculations based on true mesh volume and orientation. No real machine, laser, or manufacturing process parameters are used.",
-    workshopUrl: "http://localhost:8081/",
+    siteTitle: CONFIG.siteTitle,
+    syntheticDisclaimer: CONFIG.syntheticDisclaimer,
+    workshopUrl: CONFIG.workshopUrl,
   });
 
-  static NOT_MEASURED_NOTES = Object.freeze({
-    envelopeFit:
-      "Not measured: Minimum wall thickness, trapped internal volumes, warping risk, and machine keep-out zones are not checked.",
-    volumeAndOrientation:
-      "Not measured: Support structure material volume, slicer infill density, and multi-part tray nesting are not computed.",
-    quote:
-      "Not measured: Real machine or laser parameters, post-processing labor, live queue load, taxes, and shipping are not included.",
-  });
+  static NOT_MEASURED_NOTES = Object.freeze({ ...CONFIG.notMeasuredNotes });
 
   /**
    * Round a numeric value deterministically to three decimal places.
@@ -101,6 +106,84 @@ export class WorkshopRules {
   }
 
   /**
+   * List sourced open-access DfAM design rules referenced by this workshop configuration.
+   *
+   * @param {boolean} [includeAll=false]
+   * @returns {object[]}
+   */
+  static listDesignRules(includeAll = false) {
+    const list = includeAll
+      ? RULES_DOC.rules
+      : WorkshopRules.REFERENCED_RULE_IDS.map((id) => RULES_BY_ID.get(id)).filter(Boolean);
+    return list.map((rule) => ({ ...rule }));
+  }
+
+  /**
+   * Look up a sourced DfAM rule by ID.
+   *
+   * @param {string} ruleId
+   * @returns {object|null}
+   */
+  static getDesignRule(ruleId) {
+    const rule = RULES_BY_ID.get(ruleId);
+    return rule ? { ...rule } : null;
+  }
+
+  /**
+   * Check an optional measured minimum wall thickness against the workshop's configured sourced rule.
+   *
+   * @param {number|null|undefined} minWallThicknessMm
+   * @returns {object}
+   */
+  static checkWallThicknessRule(minWallThicknessMm) {
+    const rule = RULES_BY_ID.get(WorkshopRules.MIN_WALL_RULE_ID);
+    if (!rule || rule.verificationStatus !== "verified" || typeof rule.value !== "number") {
+      return {
+        ruleId: WorkshopRules.MIN_WALL_RULE_ID,
+        verificationStatus: "unverified",
+        checked: false,
+        passed: null,
+        doiOrUrl: rule?.doiOrUrl || null,
+        note: "Configured wall-thickness rule is unverified; no numeric cutoff enforced.",
+      };
+    }
+    if (minWallThicknessMm === undefined || minWallThicknessMm === null) {
+      return {
+        ruleId: rule.id,
+        feature: rule.feature,
+        processFamily: rule.processFamily,
+        operator: rule.operator,
+        thresholdValue: rule.value,
+        unit: rule.unit,
+        doiOrUrl: rule.doiOrUrl,
+        verificationStatus: rule.verificationStatus,
+        checked: false,
+        passed: null,
+        note: `Optional minWallThicknessMm not supplied; rule threshold is ${rule.operator} ${rule.value} ${rule.unit} (${rule.doiOrUrl}).`,
+      };
+    }
+    const passed = rule.operator === ">"
+      ? minWallThicknessMm > rule.value
+      : minWallThicknessMm >= rule.value;
+    return {
+      ruleId: rule.id,
+      feature: rule.feature,
+      processFamily: rule.processFamily,
+      measuredValue: WorkshopRules.round3(minWallThicknessMm),
+      operator: rule.operator,
+      thresholdValue: rule.value,
+      unit: rule.unit,
+      doiOrUrl: rule.doiOrUrl,
+      verificationStatus: rule.verificationStatus,
+      checked: true,
+      passed,
+      note: passed
+        ? `Measured minimum wall thickness (${WorkshopRules.round3(minWallThicknessMm)} mm) meets ${rule.id} (${rule.operator} ${rule.value} ${rule.unit}; ${rule.doiOrUrl}).`
+        : `Measured minimum wall thickness (${WorkshopRules.round3(minWallThicknessMm)} mm) is below ${rule.id} (${rule.operator} ${rule.value} ${rule.unit}; ${rule.doiOrUrl}).`,
+    };
+  }
+
+  /**
    * Return plain JSON copies of the synthetic materials catalog.
    *
    * @returns {object[]}
@@ -113,14 +196,16 @@ export class WorkshopRules {
       rateCentsPerCm3: item.rateCentsPerCm3,
       heightRateCentsPerMm: item.heightRateCentsPerMm,
       overhangRateCentsPerCm2: item.overhangRateCentsPerCm2,
+      supportRateCentsPerCm3: item.supportRateCentsPerCm3 || 0,
       baseLeadDays: item.baseLeadDays,
       isSynthetic: true,
     }));
   }
 
   /**
-   * Evaluate deterministic synthetic printability and quote from oriented dimensions,
-   * true mesh volume (with volumeReliable check), and orientation overhang area.
+   * Evaluate deterministic synthetic printability, sourced DfAM rule checks, and synthetic
+   * quote from oriented dimensions, true mesh volume (with volumeReliable check), overhang area,
+   * optional support volume, optional layer count, and optional minimum wall thickness.
    *
    * @param {object} input
    * @returns {object}
@@ -221,9 +306,51 @@ export class WorkshopRules {
     const overhangAreaMm2 = WorkshopRules.round3(overhangAreaMm2Num);
     const overhangAreaCm2 = WorkshopRules.round3(overhangAreaMm2 / 100);
 
+    const rawSupport = input.supportVolumeCm3 === undefined || input.supportVolumeCm3 === null
+      ? 0
+      : input.supportVolumeCm3;
+    const supportVolNum = typeof rawSupport === "number" ? rawSupport : Number(rawSupport);
+    if (!Number.isFinite(supportVolNum) || supportVolNum < 0 || supportVolNum > WorkshopRules.MAX_SUPPORT_CM3) {
+      return {
+        ok: false,
+        reason: `Estimated support volume (cm3) must be a finite number between 0 and ${WorkshopRules.MAX_SUPPORT_CM3}.`,
+        field: "supportVolumeCm3",
+      };
+    }
+    const supportVolumeCm3 = WorkshopRules.round3(supportVolNum);
+
+    let minWallThicknessMm = null;
+    if (input.minWallThicknessMm !== undefined && input.minWallThicknessMm !== null && input.minWallThicknessMm !== "") {
+      const parsedWall = typeof input.minWallThicknessMm === "number"
+        ? input.minWallThicknessMm
+        : Number(input.minWallThicknessMm);
+      if (!Number.isFinite(parsedWall) || parsedWall <= 0 || parsedWall > WorkshopRules.MAX_INPUT_MM) {
+        return {
+          ok: false,
+          reason: `Minimum wall thickness (mm) must be a positive finite number up to ${WorkshopRules.MAX_INPUT_MM} mm.`,
+          field: "minWallThicknessMm",
+        };
+      }
+      minWallThicknessMm = WorkshopRules.round3(parsedWall);
+    }
+
+    let layerCount = null;
+    if (input.layerCount !== undefined && input.layerCount !== null && input.layerCount !== "") {
+      const parsedLayers = typeof input.layerCount === "number" ? input.layerCount : Number(input.layerCount);
+      if (!Number.isInteger(parsedLayers) || parsedLayers < 1 || parsedLayers > 1_000_000) {
+        return {
+          ok: false,
+          reason: "Layer count must be a positive integer.",
+          field: "layerCount",
+        };
+      }
+      layerCount = parsedLayers;
+    }
+
+    const defaultMaterialId = WorkshopRules.materialIds()[0];
     const materialId = typeof input.materialId === "string" && input.materialId
       ? input.materialId
-      : "synthetic_polymer_standard";
+      : defaultMaterialId;
     const material = WorkshopRules.SYNTHETIC_MATERIALS[materialId];
     if (!material) {
       return {
@@ -265,6 +392,12 @@ export class WorkshopRules {
       );
     }
 
+    const wallRuleCheck = WorkshopRules.checkWallThicknessRule(minWallThicknessMm);
+    if (wallRuleCheck.checked && wallRuleCheck.passed === false) {
+      issues.push(wallRuleCheck.note);
+    }
+    const overhangRule = WorkshopRules.getDesignRule(WorkshopRules.OVERHANG_RULE_ID);
+
     const printable = issues.length === 0;
     const clearanceMm = {
       x: WorkshopRules.round3(limit.x - x),
@@ -278,7 +411,8 @@ export class WorkshopRules {
       const volumeCostCents = Math.ceil(volumeCm3 * material.rateCentsPerCm3);
       const heightCostCents = Math.ceil(z * material.heightRateCentsPerMm);
       const overhangCostCents = Math.ceil(overhangAreaCm2 * material.overhangRateCentsPerCm2);
-      const unitPriceCents = setupCents + volumeCostCents + heightCostCents + overhangCostCents;
+      const supportCostCents = Math.ceil(supportVolumeCm3 * (material.supportRateCentsPerCm3 || 0));
+      const unitPriceCents = setupCents + volumeCostCents + heightCostCents + overhangCostCents + supportCostCents;
       const totalPriceCents = unitPriceCents * quantity;
       const estimatedLeadDays = material.baseLeadDays
         + (z > 120 ? 1 : 0)
@@ -289,7 +423,7 @@ export class WorkshopRules {
         pricingBasis: "true_mesh_volume_and_orientation",
         quoteLabel: "SYNTHETIC DEMO QUOTE — NOT A COMMERCIAL OFFER",
         formulaNote:
-          "Deterministic synthetic true-volume & orientation formula: setup + ceil(volumeCm3 * ratePerCm3) + ceil(buildHeightMm * heightRatePerMm) + ceil(overhangAreaCm2 * overhangRatePerCm2)",
+          "Deterministic synthetic true-volume & orientation formula: setup + ceil(volumeCm3 * ratePerCm3) + ceil(buildHeightMm * heightRatePerMm) + ceil(overhangAreaCm2 * overhangRatePerCm2) + ceil(supportVolumeCm3 * supportRatePerCm3)",
         currency: "USD",
         materialId: material.id,
         materialName: material.name,
@@ -300,6 +434,7 @@ export class WorkshopRules {
           volumeCostCents,
           heightCostCents,
           overhangCostCents,
+          supportCostCents,
         },
         unitPriceCents,
         unitPriceFormatted: `$${(unitPriceCents / 100).toFixed(2)} (synthetic)`,
@@ -312,6 +447,8 @@ export class WorkshopRules {
     return {
       ok: true,
       isSynthetic: true,
+      workshopId: CONFIG.workshopId,
+      workshopName: CONFIG.siteTitle,
       syntheticProfileId: WorkshopRules.SYNTHETIC_PROFILE_ID,
       syntheticNotice: WorkshopRules.PAGE_FACTS.syntheticDisclaimer,
       printable,
@@ -327,6 +464,22 @@ export class WorkshopRules {
       boundingBoxVolumeCm3,
       overhangAreaMm2,
       overhangAreaCm2,
+      supportVolumeCm3,
+      layerCount,
+      minWallThicknessMm,
+      designRuleChecks: {
+        minWallRule: wallRuleCheck,
+        overhangRule: overhangRule
+          ? {
+            ruleId: overhangRule.id,
+            operator: overhangRule.operator,
+            thresholdValue: overhangRule.value,
+            unit: overhangRule.unit,
+            doiOrUrl: overhangRule.doiOrUrl,
+            verificationStatus: overhangRule.verificationStatus,
+          }
+          : null,
+      },
       syntheticQuote,
       notMeasured: { ...WorkshopRules.NOT_MEASURED_NOTES },
     };

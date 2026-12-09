@@ -64,6 +64,14 @@ body {
   gap: 20px;
 }
 
+.full-span {
+  grid-column: 1 / -1;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
