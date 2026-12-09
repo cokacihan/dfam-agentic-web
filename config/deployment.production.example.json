@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "environment": "production",
+  "designStudioUrl": "REPLACE_WITH_HTTPS_DESIGN_STUDIO_URL",
+  "printWorkshopUrl": "REPLACE_WITH_HTTPS_PRINT_WORKSHOP_URL",
+  "precisionWorkshopUrl": "REPLACE_WITH_HTTPS_PRECISION_WORKSHOP_URL"
+}

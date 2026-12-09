@@ -6,7 +6,7 @@ Every deterministic output on both the Design Studio and Workshop sites is paire
 
 - **STL-Only Mesh Input (No STEP/IGES/BREP):** Parses ASCII and Binary STL only. STL stores flat facet approximations with no embedded unit metadata (visitors must verify/select `mm`, `cm`, or `in` explicitly) and no analytical NURBS curves or GD&T tolerances (`STL_NOT_MEASURED_NOTES.mesh`, `STL_NOT_MEASURED_NOTES.unitsAndBounds`).
 - **Discretization Error on Curved Surfaces:** Because STL represents cylinders/holes with inscribed $N$-gons, smooth analytical area and volume converge as $O(1/N^2)$ (measured `0.1606%` volume error at `N = 64`, `0.0402%` at `N = 128` in `VALIDATION.md`).
-- **100,000-Triangle Cap:** `STL_THRESHOLDS.MAX_TRIANGLES = 100_000` deterministically rejects larger meshes to bound browser memory and parse/BVH latency (`median 544.90 ms` in Node `v24.13.1` full analysis benchmark).
+- **100,000-Triangle Cap:** `STL_THRESHOLDS.MAX_TRIANGLES = 100_000` deterministically rejects larger meshes to bound browser memory and parse/BVH latency (`median 556.32 ms` in Node `v24.13.1` full analysis benchmark).
 - **No Triangle-Triangle Self-Intersection Check:** `watertightness` verifies 2-manifold edge pairing and zero degenerate triangles (`area <= 1e-8 mm^2`), but does not perform spatial self-intersection detection or nested disconnected shell separation (`STL_NOT_MEASURED_NOTES.watertightness`).
 
 ## 2. Stage 2 Analysis Bounds (`stl-advanced-analysis.js`)

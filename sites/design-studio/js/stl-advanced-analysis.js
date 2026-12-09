@@ -81,15 +81,7 @@ export function buildTriangleBvh(coordsMm, validTriFlags, triangleCount) {
     triMaxZ[t] = z0 > z1 ? (z0 > z2 ? z0 : z2) : (z1 > z2 ? z1 : z2);
     triCenX[t] = (x0 + x1 + x2) / 3;
     triCenY[t] = (y0 + y1 + y2) / 3;
-    triCenZ[t] = (z0 + y1 - y1 + y2 + z1 + z2) / 3;
-  }
-
-  // Recompute triCenY accurately (keep formula crystal clear).
-  for (let i = 0; i < validCount; i += 1) {
-    const t = triIndices[i];
-    const b = t * 9;
-    triCenY[t] = (coordsMm[b + 1] + coordsMm[b + 4] + coordsMm[b + 7]) / 3;
-    triCenZ[t] = (coordsMm[b + 2] + coordsMm[b + 5] + coordsMm[b + 8]) / 3;
+    triCenZ[t] = (z0 + z1 + z2) / 3;
   }
 
   const maxNodes = Math.max(1, validCount * 2);

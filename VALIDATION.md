@@ -86,6 +86,6 @@ Because STL approximates smooth cylinders with inscribed N-gons, smooth analytic
 - Benchmark solid: Watertight 12,500-segment hollow cylinder (**100,000 triangles**, Binary STL 4.77 MB)
 - Watertight / edge pairs matched: `true` (`150,000` edge pairs)
 - Volume reliable: `true` (Measured `62831.850` mm^3 vs N-gon exact `62831.850` mm^3, error `0.00000%`)
-- Measured execution durations (3 runs): 616.00 ms, 482.55 ms, 544.90 ms
-- Summary latency: **min 482.55 ms**, **median 544.90 ms**, **max 616.00 ms**
-- Peak V8 heap delta observed during parse + analysis: `46.09 MB`
+- Measured execution durations (3 runs): 508.09 ms, 590.59 ms, 556.32 ms
+- Summary latency: **min 508.09 ms**, **median 556.32 ms**, **max 590.59 ms**
+- Peak V8 heap delta observed during parse + analysis: `38.32 MB`

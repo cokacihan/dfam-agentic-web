@@ -9,6 +9,7 @@
     <script type="module" src="site.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <header class="site-header">
       <div class="container">
         <p class="eyebrow">Open Agentic Web — Design Studio Origin (Caller)</p>
@@ -21,7 +22,7 @@
       </div>
     </header>
 
-    <main class="container layout-grid">
+    <main id="main-content" class="container layout-grid">
       <section class="card" aria-labelledby="loader-heading">
         <h2 id="loader-heading">Select or Load Synthetic STL</h2>
 
@@ -148,18 +149,18 @@
 
       <section class="card full-span" aria-labelledby="orientations-heading">
         <h2 id="orientations-heading">Six-Orientation Comparison (Overhang Excludes Build Plate, &gt;45&deg; Threshold)</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" role="region" tabindex="0" aria-label="Six-orientation comparison table">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Orientation</th>
-                <th>Oriented X &times; Y &times; Z (mm)</th>
-                <th>Z Height (mm)</th>
-                <th>Synthetic Layers</th>
-                <th>Base Contact (mm&sup2;)</th>
-                <th>Overhang Excl. Base (mm&sup2;)</th>
-                <th>Est. Support Vol (cm&sup3;)</th>
-                <th>Status</th>
+                <th scope="col">Orientation</th>
+                <th scope="col">Oriented X &times; Y &times; Z (mm)</th>
+                <th scope="col">Z Height (mm)</th>
+                <th scope="col">Synthetic Layers</th>
+                <th scope="col">Base Contact (mm&sup2;)</th>
+                <th scope="col">Overhang Excl. Base (mm&sup2;)</th>
+                <th scope="col">Est. Support Vol (cm&sup3;)</th>
+                <th scope="col">Status</th>
               </tr>
             </thead>
             <tbody id="orientation-table-body"></tbody>
@@ -192,7 +193,7 @@
     <section id="assistant" class="assistant container" aria-labelledby="assistant-heading">
       <h2 id="assistant-heading">Ask Synthetic STL Design Studio</h2>
       <p>Switch synthetic STL samples, change coordinate units or build orientation, read mesh watertightness and signed volume, and ask Synthetic Additive Workshop for a true-volume and orientation synthetic quote.</p>
-      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
+      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens. Without an API key, all STL analysis, 3D preview, and sourced rules above still run locally — no scripted or fake agent replies are used.</p>
       <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
       <div id="agent-app">
         <div data-ns-slot="header"></div>

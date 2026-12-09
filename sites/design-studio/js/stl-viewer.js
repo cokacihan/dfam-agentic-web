@@ -72,7 +72,7 @@ export class StlViewer {
       this.ready = true;
 
       if (this.statusEl) {
-        this.statusEl.textContent = "Drag to orbit, scroll to zoom. Amber faces (>45 deg) mark non-base overhangs.";
+        this.statusEl.textContent = "Drag or use arrow keys to orbit, scroll or +/- to zoom, 0 to reset. Amber faces (>45 deg) mark non-base overhangs.";
       }
       if (this.pendingState) {
         this.update(this.pendingState.payload, this.pendingState.unit, this.pendingState.orientationId);
@@ -86,6 +86,27 @@ export class StlViewer {
   }
 
   bindControls(canvas) {
+    canvas.tabIndex = 0;
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute(
+      "aria-label",
+      "Interactive 3D STL orientation and overhang preview. Use arrow keys to orbit, plus or minus to zoom, 0 to reset camera.",
+    );
+    canvas.addEventListener("keydown", (e) => {
+      let handled = true;
+      if (e.key === "ArrowLeft") this.yaw -= 0.15;
+      else if (e.key === "ArrowRight") this.yaw += 0.15;
+      else if (e.key === "ArrowUp") this.pitch = Math.min(1.45, this.pitch + 0.1);
+      else if (e.key === "ArrowDown") this.pitch = Math.max(-1.35, this.pitch - 0.1);
+      else if (e.key === "+" || e.key === "=") this.distance = Math.max(10, this.distance * 0.9);
+      else if (e.key === "-" || e.key === "_") this.distance = Math.min(3000, this.distance * 1.1);
+      else if (e.key === "0") this.resetCamera();
+      else handled = false;
+      if (handled) {
+        e.preventDefault();
+        this.renderCamera();
+      }
+    });
     canvas.addEventListener("pointerdown", (e) => {
       this.dragging = true;
       this.lastPointer = { x: e.clientX, y: e.clientY };
