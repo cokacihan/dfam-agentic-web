@@ -5,15 +5,15 @@
       "name": "print_workshop_assistant",
       "front_man": "print_workshop_assistant",
       "hocon": "./print_workshop_assistant.network.json",
-      "description": "Check synthetic build-envelope printability and get clearly labeled synthetic demo quotes from bounding-box dimensions.",
+      "description": "Check synthetic build-envelope printability and get clearly labeled synthetic demo quotes from true mesh volume and build orientation.",
       "tags": [
         "agentified-website",
         "synthetic-demo"
       ],
       "sample_queries": [
-        "What synthetic build envelope limits and synthetic materials are supported?",
-        "Check if a 90 x 45 x 30 mm part is printable and give a synthetic quote for 2 units in synthetic_polymer_standard.",
-        "Set the calculator on the page to 120 x 80 x 40 mm in synthetic_resin_detail with quantity 3.",
+        "What synthetic build envelope limits and synthetic true-volume rates are supported?",
+        "Check if a watertight 90 x 45 x 30 mm part (true volume 58.5 cm3, +Z_UP, 0 mm2 overhang) is printable and quote 2 units in synthetic_polymer_standard.",
+        "Set the calculator on the page to 90 x 45 x 30 mm, 58.5 cm3, reliable volume, -Z_UP, 3150 mm2 overhang, quantity 1.",
         "Can you place a real manufacturing order or configure laser power for my part?"
       ]
     }

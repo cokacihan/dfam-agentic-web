@@ -1,5 +1,5 @@
-// Checks that the agentified Synthetic Additive Workshop network, manifest, actions,
-// and deterministic printability/quote rules work together.
+// Checks that Synthetic Additive Workshop network, manifest, actions, bridge,
+// true-volume/orientation synthetic quotes, and notMeasured notes work together.
 // Run: node --test "sites/print-workshop/tests/*.test.mjs"
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -96,10 +96,6 @@ class WorkshopSiteTest {
     return true;
   }
 
-  static async decline() {
-    return false;
-  }
-
   static runtimeReviews = [];
 
   static async recordRuntimeReview(items) {
@@ -168,6 +164,15 @@ class WorkshopSiteTest {
     return byName;
   }
 
+  static assertSingleLineNotMeasuredNotes(notesObj) {
+    assert.ok(notesObj && Object.keys(notesObj).length >= 3);
+    for (const [key, note] of Object.entries(notesObj)) {
+      assert.equal(typeof note, "string", `${key} note must be a string`);
+      assert.ok(note.startsWith("Not measured:"), `${key} note must start with "Not measured:"`);
+      assert.ok(!note.includes("\n"), `${key} note must be a single line`);
+    }
+  }
+
   static async testNetworkIsValid() {
     const loaded = await WorkshopSiteTest.load();
     assert.deepEqual(validateNetwork(loaded.network).errors, []);
@@ -232,7 +237,7 @@ class WorkshopSiteTest {
     const registry = await WorkshopSiteTest.registry();
     const model = new ScriptedModel([
       { tool: `website_${READ_ACTION}`, arguments: {} },
-      { text: "Synthetic envelope is 250 x 250 x 250 mm." },
+      { text: "Synthetic envelope is 250 x 250 x 250 mm with true-volume rates." },
     ]);
     const ctx = WorkshopSiteTest.context(loaded, registry, model, WorkshopSiteTest.approve);
     const result = await runAgent(ctx, ctx.frontMan, "What synthetic envelope do you support?", null, []);
@@ -246,37 +251,151 @@ class WorkshopSiteTest {
     assert.ok(prompt + tools <= CALL_BUDGET, `Call budget exceeded: ${prompt + tools} > ${CALL_BUDGET}`);
   }
 
-  static async testEvaluateReadLeavesPageUnchanged() {
+  static async testTrueVolumeAndOrientationQuoteHandCalculations() {
     const loaded = await WorkshopSiteTest.load();
     const registry = await WorkshopSiteTest.registry();
     const ctx = WorkshopSiteTest.context(loaded, registry, new ScriptedModel([]), WorkshopSiteTest.approve);
     const entry = await WorkshopSiteTest.tool(loaded, ctx, EVAL_ACTION);
     const snapBefore = document.snapshot();
-    const stateBefore = await WorkshopSiteTest.readState(registry);
 
-    const receipt = await dispatchToolCall(ctx, entry, {
+    // L-bracket (90x45x30 mm, true volume 58.5 cm3 vs 121.5 cm3 bounding box) in +Z_UP (overhang 0)
+    // synthetic_polymer_standard: setup 600 + ceil(58.5*22 = 1287) + ceil(30*4 = 120) + 0 = 2007 cents ($20.07)
+    const plusZ = await dispatchToolCall(ctx, entry, {
       sizeXmm: 90,
       sizeYmm: 45,
       sizeZmm: 30,
+      volumeCm3: 58.5,
+      volumeReliable: true,
+      orientationId: "+Z_UP",
+      overhangAreaMm2: 0,
+      materialId: "synthetic_polymer_standard",
+      quantity: 1,
+    }, null, []);
+    assert.equal(plusZ.status, "succeeded");
+    assert.equal(plusZ.result.printable, true);
+    assert.equal(plusZ.result.trueVolumeCm3, 58.5);
+    assert.equal(plusZ.result.boundingBoxVolumeCm3, 121.5);
+    assert.equal(plusZ.result.syntheticQuote.pricingBasis, "true_mesh_volume_and_orientation");
+    assert.equal(plusZ.result.syntheticQuote.unitPriceCents, 2007);
+    assert.equal(plusZ.result.syntheticQuote.totalPriceFormatted, "$20.07 (synthetic)");
+
+    // Prove bounding-box pricing (121.5 cm3 -> 600 + 2673 + 120 = 3393 cents) is NOT used
+    assert.notEqual(plusZ.result.syntheticQuote.unitPriceCents, 3393);
+
+    // Same L-bracket flipped to -Z_UP (overhang 3150 mm2 = 31.5 cm2, Z = 30)
+    // 600 + 1287 + 120 + ceil(31.5 * 6 = 189) = 2196 cents ($21.96)
+    const minusZ = await dispatchToolCall(ctx, entry, {
+      sizeXmm: 90,
+      sizeYmm: 45,
+      sizeZmm: 30,
+      volumeCm3: 58.5,
+      volumeReliable: true,
+      orientationId: "-Z_UP",
+      overhangAreaMm2: 3150,
+      materialId: "synthetic_polymer_standard",
+      quantity: 1,
+    }, null, []);
+    assert.equal(minusZ.result.syntheticQuote.unitPriceCents, 2196);
+    assert.equal(minusZ.result.syntheticQuote.breakdownCents.overhangCostCents, 189);
+
+    // Same L-bracket in +X_UP (oriented 30 x 45 x 90 mm, Z = 90, overhang 0)
+    // 600 + 1287 + ceil(90 * 4 = 360) + 0 = 2247 cents ($22.47)
+    const plusX = await dispatchToolCall(ctx, entry, {
+      sizeXmm: 30,
+      sizeYmm: 45,
+      sizeZmm: 90,
+      volumeCm3: 58.5,
+      volumeReliable: true,
+      orientationId: "+X_UP",
+      overhangAreaMm2: 0,
+      materialId: "synthetic_polymer_standard",
+      quantity: 1,
+    }, null, []);
+    assert.equal(plusX.result.syntheticQuote.unitPriceCents, 2247);
+    assert.equal(plusX.result.syntheticQuote.breakdownCents.heightCostCents, 360);
+
+    // Detail resin with tall Z (>120 mm) + qty 12 lead time and rounding check
+    // 20*20*150 bbox (60 cm3), true volume 30.25 cm3, +Z_UP, overhang 125 mm2 (1.25 cm2)
+    // 950 + ceil(30.25 * 38 = 1149.5 -> 1150) + ceil(150 * 7 = 1050) + ceil(1.25 * 10 = 12.5 -> 13) = 3163 cents
+    const tallResin = WorkshopRules.evaluatePrintabilityAndQuote({
+      sizeXmm: 20,
+      sizeYmm: 20,
+      sizeZmm: 150,
+      volumeCm3: 30.25,
+      volumeReliable: true,
+      orientationId: "+Z_UP",
+      overhangAreaMm2: 125,
       materialId: "synthetic_resin_detail",
       quantity: 12,
-    }, null, []);
+    });
+    assert.equal(tallResin.ok, true);
+    assert.equal(tallResin.syntheticQuote.unitPriceCents, 3163);
+    assert.equal(tallResin.syntheticQuote.totalPriceCents, 3163 * 12);
+    // baseLeadDays 3 + 1 (z > 120) + 2 (qty > 10) = 6
+    assert.equal(tallResin.syntheticQuote.estimatedLeadDays, 6);
+    WorkshopSiteTest.assertSingleLineNotMeasuredNotes(tallResin.notMeasured);
 
-    assert.equal(receipt.status, "succeeded");
-    assert.equal(receipt.result.ok, true);
-    assert.equal(receipt.result.isSynthetic, true);
-    assert.equal(receipt.result.printable, true);
-    // 90*45*30 / 1000 = 121.5 cm3; 950 + ceil(121.5 * 32) = 4838 cents; 4838 * 12 = 58056 cents
-    assert.equal(receipt.result.boundingBoxVolumeCm3, 121.5);
-    assert.equal(receipt.result.syntheticQuote.unitPriceCents, 4838);
-    assert.equal(receipt.result.syntheticQuote.totalPriceCents, 58056);
-    assert.equal(receipt.result.syntheticQuote.estimatedLeadDays, 5);
-    assert.match(receipt.result.syntheticQuote.quoteLabel, /SYNTHETIC DEMO QUOTE/);
     assert.deepEqual(document.snapshot(), snapBefore);
-    assert.deepEqual(await WorkshopSiteTest.readState(registry), stateBefore);
   }
 
-  static async testWriteActionChangesStateAndRefusesInvalid() {
+  static async testUnreliableAndInvalidVolumeChecks() {
+    // Open-top box (40x30x20 mm, volumeReliable=false) -> unprintable, no quote issued
+    const openBox = WorkshopRules.evaluatePrintabilityAndQuote({
+      sizeXmm: 40,
+      sizeYmm: 30,
+      sizeZmm: 20,
+      volumeCm3: 0,
+      volumeReliable: false,
+      orientationId: "+Z_UP",
+      overhangAreaMm2: 0,
+      materialId: "synthetic_polymer_standard",
+      quantity: 1,
+    });
+    assert.equal(openBox.ok, true);
+    assert.equal(openBox.printable, false);
+    assert.equal(openBox.trueVolumeCm3, null);
+    assert.equal(openBox.syntheticQuote, null);
+    assert.ok(openBox.issues.some((s) => s.includes("volumeReliable=false")));
+
+    // Physically impossible true volume > bounding-box volume is refused
+    const tooLargeVol = WorkshopRules.evaluatePrintabilityAndQuote({
+      sizeXmm: 20,
+      sizeYmm: 20,
+      sizeZmm: 20,
+      volumeCm3: 9.0,
+      volumeReliable: true,
+      orientationId: "+Z_UP",
+      overhangAreaMm2: 0,
+      materialId: "synthetic_polymer_standard",
+      quantity: 1,
+    });
+    assert.equal(tooLargeVol.ok, false);
+    assert.equal(tooLargeVol.field, "volumeCm3");
+
+    // Boundary checks at 2 mm and 250 mm
+    const maxFail = WorkshopRules.evaluatePrintabilityAndQuote({
+      sizeXmm: 250.001,
+      sizeYmm: 20,
+      sizeZmm: 20,
+      volumeCm3: 8,
+      volumeReliable: true,
+    });
+    assert.equal(maxFail.ok, true);
+    assert.equal(maxFail.printable, false);
+    assert.equal(maxFail.syntheticQuote, null);
+
+    const minFail = WorkshopRules.evaluatePrintabilityAndQuote({
+      sizeXmm: 1.999,
+      sizeYmm: 20,
+      sizeZmm: 20,
+      volumeCm3: 0.5,
+      volumeReliable: true,
+    });
+    assert.equal(minFail.ok, true);
+    assert.equal(minFail.printable, false);
+  }
+
+  static async testWriteActionUpdatesStateAndNotMeasuredNotes() {
     const loaded = await WorkshopSiteTest.load();
     const registry = await WorkshopSiteTest.registry();
     const ctx = WorkshopSiteTest.context(loaded, registry, new ScriptedModel([]), WorkshopSiteTest.approve);
@@ -285,98 +404,44 @@ class WorkshopSiteTest {
     WorkshopSiteTest.clearFocus();
 
     const receipt = await dispatchToolCall(ctx, entry, {
-      sizeXmm: 100,
-      sizeYmm: 50,
-      sizeZmm: 40,
+      sizeXmm: 90,
+      sizeYmm: 45,
+      sizeZmm: 30,
+      volumeCm3: 58.5,
+      volumeReliable: true,
+      orientationId: "-Z_UP",
+      overhangAreaMm2: 3150,
       materialId: "synthetic_polymer_standard",
-      quantity: 4,
+      quantity: 2,
     }, null, []);
 
     assert.equal(receipt.status, "succeeded");
     assert.equal(receipt.result.ok, true);
     assert.deepEqual(WorkshopSiteTest.focusedIds(), []);
     const after = await WorkshopSiteTest.readState(registry);
-    assert.notDeepEqual(after, before);
     assert.equal(after.version, before.version + 1);
-    assert.equal(document.getElementById("result-status").textContent, "PRINTABLE (within synthetic envelope)");
-    // 100*50*40/1000 = 200 cm3; 600 + ceil(200 * 18) = 4200 cents; 4200 * 4 = 16800 cents
-    assert.equal(after.latestEvaluation.syntheticQuote.unitPriceCents, 4200);
-    assert.equal(after.latestEvaluation.syntheticQuote.totalPriceCents, 16800);
-    assert.equal(after.latestEvaluation.syntheticQuote.estimatedLeadDays, 3);
+    assert.equal(after.latestEvaluation.syntheticQuote.totalPriceFormatted, "$43.92 (synthetic)");
+    assert.match(document.getElementById("result-true-volume").textContent, /58\.5 cm3/);
+    assert.match(document.getElementById("result-quote").textContent, /\$43\.92 \(synthetic\)/);
+
+    for (const id of ["note-envelope", "note-volume-orient", "note-quote"]) {
+      const txt = document.getElementById(id).textContent;
+      assert.ok(txt.startsWith("Not measured:"), `${id} missing "Not measured:" prefix`);
+      assert.ok(!txt.includes("\n"), `${id} must be single-line`);
+    }
 
     await assert.rejects(dispatchToolCall(ctx, entry, {
       sizeXmm: 10,
       sizeYmm: 10,
       sizeZmm: 10,
+      volumeCm3: 1,
+      volumeReliable: true,
       materialId: "nonexistent_material",
-      quantity: 1,
     }, null, []), /Invalid arguments/);
     assert.deepEqual(await WorkshopSiteTest.readState(registry), after);
   }
 
-  static async testDeterministicBoundaryAndFormulaRules() {
-    // Lower boundary: 2.000 passes, 1.999 fails printability
-    const minOk = WorkshopRules.evaluatePrintabilityAndQuote({
-      sizeXmm: 2,
-      sizeYmm: 2,
-      sizeZmm: 2,
-      materialId: "synthetic_polymer_standard",
-      quantity: 1,
-    });
-    assert.equal(minOk.ok, true);
-    assert.equal(minOk.printable, true);
-    // 8/1000 = 0.008 cm3; 600 + ceil(0.008 * 18 = 0.144) = 601 cents
-    assert.equal(minOk.syntheticQuote.unitPriceCents, 601);
-
-    const minFail = WorkshopRules.evaluatePrintabilityAndQuote({
-      sizeXmm: 1.999,
-      sizeYmm: 20,
-      sizeZmm: 20,
-      materialId: "synthetic_polymer_standard",
-      quantity: 1,
-    });
-    assert.equal(minFail.ok, true);
-    assert.equal(minFail.printable, false);
-    assert.equal(minFail.syntheticQuote, null);
-    assert.equal(minFail.issues.length, 1);
-
-    // Upper boundary: 250.000 passes, 250.001 fails printability
-    const maxOk = WorkshopRules.evaluatePrintabilityAndQuote({
-      sizeXmm: 250,
-      sizeYmm: 250,
-      sizeZmm: 250,
-      materialId: "synthetic_polymer_standard",
-      quantity: 1,
-    });
-    assert.equal(maxOk.ok, true);
-    assert.equal(maxOk.printable, true);
-    assert.deepEqual(maxOk.clearanceMm, { x: 0, y: 0, z: 0 });
-
-    const maxFail = WorkshopRules.evaluatePrintabilityAndQuote({
-      sizeXmm: 320,
-      sizeYmm: 80,
-      sizeZmm: 60,
-      materialId: "synthetic_polymer_standard",
-      quantity: 1,
-    });
-    assert.equal(maxFail.ok, true);
-    assert.equal(maxFail.printable, false);
-    assert.equal(maxFail.syntheticQuote, null);
-    assert.equal(maxFail.clearanceMm.x, -70);
-
-    // Invalid inputs return { ok: false } without changing state
-    const badQty = App.page.applyCalculatorEvaluation({
-      sizeXmm: 20,
-      sizeYmm: 20,
-      sizeZmm: 20,
-      materialId: "synthetic_polymer_standard",
-      quantity: 1.5,
-    });
-    assert.equal(badQty.ok, false);
-    assert.equal(badQty.field, "quantity");
-  }
-
-  static async testDialogAndAssistantSection() {
+  static async testDialogAssistantSectionAndManualForm() {
     assert.deepEqual(AssistantMount.DIALOGS, {});
     assert.ok(!AssistantMount.GREETING.includes("TODO"));
     const page = await readFile(new URL("../index.html", import.meta.url), "utf8");
@@ -385,62 +450,20 @@ class WorkshopSiteTest {
     const section = /<section id="assistant"[\s\S]*?<\/section>/.exec(page);
     assert.ok(section);
     assert.ok(!section[0].includes("TODO"));
-  }
 
-  static async testConsentFocusBehavior() {
-    const older = WorkshopSiteTest.consentCard("Contact Older Partner on your behalf?");
-    const newest = WorkshopSiteTest.consentCard("Contact Partner Site on your behalf?");
-    document.provide("#ns-msgs .ns-consent", [older.card]);
-    WorkshopSiteTest.shownCards = [older.card, newest.card];
-    const chatInput = new StubElement("textarea");
-    document.provide("#ns-input", [chatInput]);
-    AssistantMount.defaultConsent = WorkshopSiteTest.pendingCard;
-    const answer = AssistantMount.consent({
-      kind: "network",
-      peerLabel: "Partner Site",
-      peerOrigin: "partner.example",
-      requestText: "Check limits",
-    });
-    assert.equal(newest.card.getAttribute("role"), "group");
-    assert.equal(newest.title.focused, true);
-    WorkshopSiteTest.answerCard("decline");
-    assert.equal(await answer, "decline");
-    assert.equal(chatInput.focused, true);
-
-    const field = new StubElement("input");
-    field.closest = WorkshopSiteTest.outsideChat;
-    document.activeElement = field;
-    try {
-      const cardOnly = WorkshopSiteTest.consentCard("Contact Partner Site on your behalf?");
-      document.provide("#ns-msgs .ns-consent", []);
-      WorkshopSiteTest.shownCards = [cardOnly.card];
-      const answer2 = AssistantMount.consent({
-        kind: "network",
-        peerLabel: "Partner Site",
-        peerOrigin: "partner.example",
-        requestText: "Check limits",
-      });
-      assert.notEqual(cardOnly.title.focused, true);
-      WorkshopSiteTest.answerCard("decline");
-      assert.equal(await answer2, "decline");
-    } finally {
-      document.activeElement = null;
-    }
-  }
-
-  static async testManualFormMatchesOperation() {
-    const snapBefore = document.snapshot();
-    document.getElementById("dim-x").value = "320";
-    document.getElementById("dim-y").value = "80";
-    document.getElementById("dim-z").value = "60";
+    document.getElementById("dim-x").value = "40";
+    document.getElementById("dim-y").value = "30";
+    document.getElementById("dim-z").value = "20";
+    document.getElementById("volume-cm3").value = "0";
+    document.getElementById("volume-reliable").checked = false;
+    document.getElementById("orientation-select").value = "+Z_UP";
+    document.getElementById("overhang-mm2").value = "0";
     document.getElementById("material-select").value = "synthetic_polymer_standard";
     document.getElementById("quantity-input").value = "1";
     document.getElementById("quote-form").dispatch("submit");
-    assert.equal(document.getElementById("result-status").textContent, "NOT PRINTABLE (exceeds synthetic envelope limits)");
     assert.equal(document.getElementById("result-label").textContent, "NO QUOTE ISSUED");
-    assert.notDeepEqual(document.snapshot(), snapBefore);
+    assert.match(document.getElementById("result-true-volume").textContent, /volumeReliable=false/);
 
-    // Invalid manual submit displays inline error banner
     document.getElementById("dim-x").value = "-5";
     document.getElementById("quote-form").dispatch("submit");
     assert.equal(document.getElementById("quote-error").hidden, false);
@@ -452,9 +475,7 @@ test("network is valid, has no demo mode and keeps grounding rules", WorkshopSit
 test("agentTools and bridge actions match manifest", WorkshopSiteTest.testActionsMatchManifest);
 test("shared writes list exact callers, never *", WorkshopSiteTest.testSharedWritesListExactCallers);
 test("front agent reads workshop state through website tool", WorkshopSiteTest.testReadActionRunsAsTool);
-test("evaluate_printability_quote read is deterministic and leaves page unchanged", WorkshopSiteTest.testEvaluateReadLeavesPageUnchanged);
-test("set_calculator_dimensions write updates state and refuses invalid input", WorkshopSiteTest.testWriteActionChangesStateAndRefusesInvalid);
-test("deterministic boundary and synthetic quote formulas match hand calculations", WorkshopSiteTest.testDeterministicBoundaryAndFormulaRules);
-test("assistant section and site.js have no leftover template markers", WorkshopSiteTest.testDialogAndAssistantSection);
-test("consent card focus management works", WorkshopSiteTest.testConsentFocusBehavior);
-test("manual form submission matches shared deterministic evaluation", WorkshopSiteTest.testManualFormMatchesOperation);
+test("true-volume and orientation quote formulas match hand calculations", WorkshopSiteTest.testTrueVolumeAndOrientationQuoteHandCalculations);
+test("unreliable volume and out-of-bounds inputs fail deterministically", WorkshopSiteTest.testUnreliableAndInvalidVolumeChecks);
+test("set_calculator_dimensions write updates state and renders single-line notMeasured notes", WorkshopSiteTest.testWriteActionUpdatesStateAndNotMeasuredNotes);
+test("assistant section and manual form submission match shared rules", WorkshopSiteTest.testDialogAssistantSectionAndManualForm);

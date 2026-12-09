@@ -1,4 +1,4 @@
-// End-to-end Phase 1 cross-origin verification using the unmodified copied runtime,
+// End-to-end Phase 2 cross-origin verification using the unmodified copied runtime,
 // two real serve_site.mjs HTTP servers on distinct loopback hostnames, a real MessageChannel
 // bridge harness, and a local OpenAI-compatible SSE stub router (no external API key needed).
 // Run: node --test "tests/*.test.mjs"
@@ -211,10 +211,11 @@ let procBadPeer;
 let llmServer;
 let llmRequests = [];
 let llmMode = "printable";
+let activeBridgeArgs = null;
 
 before(async () => {
   await mkdir(path.join(ROOT, "tests"), { recursive: true });
-  tmpRoot = await mkdtemp(path.join(ROOT, "tests", ".tmp-phase1-"));
+  tmpRoot = await mkdtemp(path.join(ROOT, "tests", ".tmp-phase2-"));
   portA = await findFreePort();
   portB = await findFreePort();
   portBadPeer = await findFreePort();
@@ -231,7 +232,6 @@ before(async () => {
   const originA = `http://127.0.0.1:${portA}`;
   const originB = `http://localhost:${portB}`;
 
-  // Retarget ephemeral ports in temp copies only, then rebuild networks with official script
   for (const rel of ["agent-manifest.json", "design_studio_assistant.hocon", "index.html"]) {
     const file = path.join(dirA, rel);
     const content = (await readFile(file, "utf8"))
@@ -247,7 +247,6 @@ before(async () => {
     await writeFile(file, content, "utf8");
   }
 
-  // Create an invalid peer site for spec §6 invalid-network check
   await mkdir(dirBadPeer, { recursive: true });
   await writeFile(path.join(dirBadPeer, "agent-manifest.json"), JSON.stringify({
     networks: [{ name: "broken_net", front_man: "missing_agent", hocon: "./broken_net.network.json" }],
@@ -260,7 +259,6 @@ before(async () => {
     tools: [{ name: "other_agent", instructions: "Hello", tools: ["nonexistent_subagent"] }],
   }), "utf8");
 
-  // Rebuild both temp networks
   for (const [hocon, manifest] of [
     [path.join(dirB, "print_workshop_assistant.hocon"), path.join(dirB, "agent-manifest.json")],
     [path.join(dirA, "design_studio_assistant.hocon"), path.join(dirA, "agent-manifest.json")],
@@ -273,7 +271,6 @@ before(async () => {
     });
   }
 
-  // Start local OpenAI-compatible SSE stub router
   llmServer = http.createServer(async (req, res) => {
     if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) {
       res.writeHead(404, { "Content-Type": "application/json" });
@@ -294,7 +291,6 @@ before(async () => {
     const toolNames = new Set((body.tools || []).map((t) => t.function.name));
     const toolMsgs = body.messages.filter((m) => m.role === "tool");
 
-    // Detect whether this LLM call is running inside Design Studio (caller) or Print Workshop (peer)
     const isCaller = toolNames.has("print_workshop_assistant");
     if (isCaller) {
       if (llmMode === "decline" && toolMsgs.length === 0) {
@@ -302,7 +298,7 @@ before(async () => {
           toolCalls: [{
             id: "call_partner_1",
             name: "print_workshop_assistant",
-            arguments: { request: "Check 90x45x30 mm printability and synthetic quote for qty 2." },
+            arguments: { request: "Quote 90x45x30 mm, 58.5 cm3, reliable=true, +Z_UP, overhang 0, qty 2." },
           }],
         });
       }
@@ -312,11 +308,10 @@ before(async () => {
         });
       }
       if (llmMode === "budget" && toolMsgs.length === 0) {
-        // Propose two calls to the same partner in one turn to test maxCallsPerPeer=1
         return sendSse(res, body.model, {
           toolCalls: [
-            { id: "call_p1", name: "print_workshop_assistant", arguments: { request: "First check 20x20x20 mm." } },
-            { id: "call_p2", name: "print_workshop_assistant", arguments: { request: "Second check 30x30x30 mm." } },
+            { id: "call_p1", name: "print_workshop_assistant", arguments: { request: "First check 20x20x20 mm, 8 cm3." } },
+            { id: "call_p2", name: "print_workshop_assistant", arguments: { request: "Second check 30x30x30 mm, 27 cm3." } },
           ],
         });
       }
@@ -336,14 +331,27 @@ before(async () => {
       }
       if (toolMsgs.length === 1) {
         const state = JSON.parse(toolMsgs[0].content).result;
-        const s = state.activePart.boundingBox.sizeMm;
+        const a = state.activePart.analysis;
+        const sel = a.selectedOrientation;
+        const vol = a.volume;
+        activeBridgeArgs = {
+          sizeXmm: sel.orientedSizeMm.x,
+          sizeYmm: sel.orientedSizeMm.y,
+          sizeZmm: sel.orientedSizeMm.z,
+          volumeCm3: vol.volumeReliable ? vol.volumeCm3 : 0,
+          volumeReliable: vol.volumeReliable,
+          orientationId: sel.id,
+          overhangAreaMm2: sel.overhangAreaMm2,
+          materialId: "synthetic_polymer_standard",
+          quantity: llmMode === "minusZ" || llmMode === "printable" ? 2 : 1,
+        };
+        const reqText = `${sel.id} ${sel.orientedSizeMm.x}x${sel.orientedSizeMm.y}x${sel.orientedSizeMm.z}mm, vol=${activeBridgeArgs.volumeCm3}cm3 reliable=${vol.volumeReliable} ovh=${sel.overhangAreaMm2}mm2 qty=${activeBridgeArgs.quantity}`;
+        assert.ok(reqText.length <= 140, `Partner request exceeded 140 chars: ${reqText.length}`);
         return sendSse(res, body.model, {
           toolCalls: [{
             id: "call_partner",
             name: "print_workshop_assistant",
-            arguments: {
-              request: `Check ${s.x}x${s.y}x${s.z} mm in synthetic_polymer_standard qty 2.`,
-            },
+            arguments: { request: reqText },
           }],
         });
       }
@@ -355,21 +363,18 @@ before(async () => {
 
     // Peer workshop agent execution (runs in caller's browser, uses bridge tools only)
     if (toolMsgs.length === 0) {
-      const dims = llmMode === "oversized"
-        ? { sizeXmm: 320, sizeYmm: 80, sizeZmm: 60, materialId: "synthetic_polymer_standard", quantity: 1 }
-        : { sizeXmm: 90, sizeYmm: 45, sizeZmm: 30, materialId: "synthetic_polymer_standard", quantity: 2 };
       return sendSse(res, body.model, {
         toolCalls: [{
           id: "call_ws_eval",
           name: "website_evaluate_printability_quote",
-          arguments: dims,
+          arguments: activeBridgeArgs,
         }],
       });
     }
     const evalReceipt = JSON.parse(toolMsgs[0].content).result;
     if (evalReceipt.printable) {
       return sendSse(res, body.model, {
-        content: `Printable=true; total=${evalReceipt.syntheticQuote.totalPriceFormatted}; label=${evalReceipt.syntheticQuote.quoteLabel}`,
+        content: `Printable=true; orient=${evalReceipt.orientationId}; trueVol=${evalReceipt.trueVolumeCm3}; total=${evalReceipt.syntheticQuote.totalPriceFormatted}; label=${evalReceipt.syntheticQuote.quoteLabel}`,
       });
     }
     return sendSse(res, body.model, {
@@ -385,7 +390,6 @@ before(async () => {
 
   await Promise.all([waitForServer(procA), waitForServer(procB), waitForServer(procBadPeer)]);
 
-  // Map http://<originA>/... ES module imports to temp dirA so Node's loadActionModule works
   registerHooks({
     resolve(specifier, context, nextResolve) {
       const prefix = `http://127.0.0.1:${portA}/`;
@@ -489,12 +493,11 @@ test("consent gate fires before any HTTP contact and decline leaves workshop ser
   }
 });
 
-test("allowed cross-origin peer runs locally via bridge with CORS, zero key leak, zero sly_data leak, and deterministic responses", async () => {
+test("allowed cross-origin peer computes deterministic true-volume and orientation quotes with zero key or sly_data leak", async () => {
   const originA = `http://127.0.0.1:${portA}`;
   const originB = `http://localhost:${portB}`;
   const { engine, harness } = await setupEngine(originA);
   try {
-    // Verify CORS headers on public artifacts served by serve_site.mjs
     for (const p of [
       "/agent-manifest.json",
       "/print_workshop_assistant.network.json",
@@ -509,32 +512,49 @@ test("allowed cross-origin peer runs locally via bridge with CORS, zero key leak
     }
 
     await engine.loadTop();
-    // Switch active sample on Design Studio to mounting_bracket_90x45x30 before turn
     const { App } = await import(`${new URL(`file:///${path.join(dirA, "script.js").replace(/\\/g, "/")}`).href}`);
-    App.page.selectSample("mounting_bracket_90x45x30");
 
+    // 1. Printable watertight L-bracket in +Z_UP (58.5 cm3, qty 2 -> 2007 * 2 = $40.14)
+    App.page.selectSample("mounting_bracket_90x45x30");
     llmMode = "printable";
     llmRequests = [];
     engine.onConsent = async () => "allow";
 
-    const resPrintable = await engine.runTurn("Is this bracket printable and what is the synthetic quote for 2?", {
+    const resPlusZ = await engine.runTurn("Quote this L-bracket in +Z_UP for qty 2", {
       slyData: { secret_visitor_token: "must-never-reach-peer" },
     });
-    assert.match(resPrintable.text, /Printable=true/);
-    // 90*45*30/1000 = 121.5 cm3; 600 + ceil(121.5 * 18 = 2187) = 2787 cents; * 2 = 5574 cents ($55.74)
-    assert.match(resPrintable.text, /\$55\.74 \(synthetic\)/);
-    assert.match(resPrintable.text, /SYNTHETIC DEMO QUOTE/);
+    assert.match(resPlusZ.text, /Printable=true/);
+    assert.match(resPlusZ.text, /orient=\+Z_UP/);
+    assert.match(resPlusZ.text, /trueVol=58\.5/);
+    assert.match(resPlusZ.text, /\$40\.14 \(synthetic\)/);
+    assert.match(resPlusZ.text, /SYNTHETIC DEMO QUOTE/);
 
-    // Switch to oversized beam (320x80x60 mm) and verify deterministic non-printable response
+    // 2. Same L-bracket rotated to -Z_UP (3150 mm2 overhang, qty 2 -> 2196 * 2 = $43.92)
+    App.page.setInspectionOptions({ orientationId: "-Z_UP" });
+    llmMode = "minusZ";
+    const resMinusZ = await engine.runTurn("Quote this L-bracket in -Z_UP for qty 2");
+    assert.match(resMinusZ.text, /Printable=true/);
+    assert.match(resMinusZ.text, /orient=-Z_UP/);
+    assert.match(resMinusZ.text, /\$43\.92 \(synthetic\)/);
+
+    // 3. Non-watertight open-top box (volumeReliable=false -> rejected cleanly, quote=null)
+    App.page.selectSample("open_top_box_40x30x20");
+    llmMode = "openBox";
+    const resOpenBox = await engine.runTurn("Check if open-top box can be quoted.");
+    assert.match(resOpenBox.text, /Printable=false/);
+    assert.match(resOpenBox.text, /quote=null/);
+    assert.match(resOpenBox.text, /volumeReliable=false/);
+
+    // 4. Oversized beam (320x80x60 -> exceeds 250 mm envelope)
     App.page.selectSample("oversized_beam_320x80x60");
     llmMode = "oversized";
-    const resOversized = await engine.runTurn("Check if the oversized beam fits the workshop envelope.");
+    const resOversized = await engine.runTurn("Check if oversized beam fits.");
     assert.match(resOversized.text, /Printable=false/);
     assert.match(resOversized.text, /quote=null/);
     assert.match(resOversized.text, /exceeds the synthetic envelope limit of 250 mm/);
 
-    // Verify BYOK key was sent ONLY to LLM router, NEVER to workshop HTTP server
-    assert.ok(llmRequests.length >= 4);
+    // Verify BYOK key went ONLY to LLM router, NEVER to workshop server
+    assert.ok(llmRequests.length >= 8);
     for (const req of llmRequests) {
       assert.equal(req.authorization, "Bearer test-byok-secret-never-leaks");
     }
@@ -544,14 +564,13 @@ test("allowed cross-origin peer runs locally via bridge with CORS, zero key leak
       assert.equal(entry.authorization, false, `BYOK Authorization header leaked to ${entry.path}`);
     }
 
-    // Verify private sly_data was redacted / absent in remote_call trace event
+    // Verify private sly_data redacted in all remote_call trace events
     const remoteEvents = engine.trace.events.filter((e) => e.kind === "remote_call" && e.phase === "start");
-    assert.equal(remoteEvents.length, 2);
+    assert.equal(remoteEvents.length, 4);
     for (const ev of remoteEvents) {
       assert.deepEqual(ev.requestPayload.sly_data, {});
     }
 
-    // Verify workshop peer ran on caller's model (alibaba/qwen3.8-flash)
     const peerLlmCall = llmRequests.find((r) => r.toolNames.includes("website_evaluate_printability_quote"));
     assert.ok(peerLlmCall);
     assert.equal(peerLlmCall.model, "alibaba/qwen3.8-flash");
@@ -580,20 +599,17 @@ test("spec section 6 fail-closed checks: invalid network, cycle, budget limit, a
     await engine.loadTop();
     engine.onConsent = async () => "allow";
 
-    // 1. Denied origin not in allowed_peers
     await assert.rejects(
       engine.resolveRemote(`http://127.0.0.1:${portBadPeer}/broken_net`, [`${originA}::design_studio_assistant`], null),
       /is not in design_studio_assistant's allowed_peers/,
     );
 
-    // 2. Invalid peer network fails validation when origin is allowed
     engine.runtimeAllowedPeers.add(`http://127.0.0.1:${portBadPeer}`);
     await assert.rejects(
       engine.resolveRemote(`http://127.0.0.1:${portBadPeer}/broken_net`, [`${originA}::design_studio_assistant`], null),
       /failed validation/,
     );
 
-    // 3. Composition cycle detection
     await assert.rejects(
       engine.resolveRemote(
         `http://localhost:${portB}/print_workshop_assistant`,
@@ -603,7 +619,6 @@ test("spec section 6 fail-closed checks: invalid network, cycle, budget limit, a
       (err) => err.code === "COMPOSITION_CYCLE",
     );
 
-    // 4. Over-budget second call to the same peer in one turn is skipped
     llmMode = "budget";
     const budgetRes = await engine.runTurn("Run two workshop calls in one turn");
     assert.match(budgetRes.text, /Skipped Synthetic Additive Workshop:/);

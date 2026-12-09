@@ -1,7 +1,7 @@
 // Mounts the assistant inside the Synthetic STL Design Studio page.
 export class AssistantMount {
   static GREETING =
-    "I can read the active STL bounding-box measurements, switch between synthetic STL samples, and ask Synthetic Additive Workshop whether the part fits its synthetic envelope for a demo quote.";
+    "I can read the active STL mesh analysis (bounds in mm/cm/in, watertightness, signed volume, and 6-orientation overhangs), switch synthetic samples or options, and ask Synthetic Additive Workshop for a true-volume and orientation synthetic quote.";
 
   static DIALOGS = {};
 

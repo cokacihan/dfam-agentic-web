@@ -7,13 +7,14 @@ class SiteActions {
   static registerActions(actions) {
     actions.register(SiteActions.readStateAction());
     actions.register(SiteActions.selectSampleAction());
+    actions.register(SiteActions.setInspectionOptionsAction());
   }
 
   static readStateAction() {
     return {
       name: "get_design_state",
       description:
-        "Read the synthetic STL catalog, the active STL part's measured bounding box (sizeMm, minMm, maxMm, triangleCount, format), version, and the partner workshop link. Call before answering about the active part or asking the partner workshop.",
+        "Read synthetic STL catalog, selected unit and orientation, full mesh analysis (bounds, watertightness, signed volume with volumeReliable, 6-orientation overhang comparison, notMeasured notes), version, and partner workshop link.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -32,7 +33,7 @@ class SiteActions {
     return {
       name: "select_sample_stl",
       description:
-        "Call it only when the visitor asks to load or switch to a built-in synthetic STL sample on the page. Computes and displays its deterministic bounding box. Returns the updated state.",
+        "Call it only when the visitor asks to load or switch to a built-in synthetic STL sample on the page. Runs full deterministic mesh analysis and returns the updated state.",
       effect: "write",
       inputSchema: {
         type: "object",
@@ -44,6 +45,16 @@ class SiteActions {
             enum: App.page.catalogIds(),
             description: "Synthetic STL sample ID from website_get_design_state.",
           },
+          unit: {
+            type: "string",
+            enum: App.page.unitIds(),
+            description: "Optional STL coordinate unit (mm, cm, or in).",
+          },
+          orientationId: {
+            type: "string",
+            enum: App.page.orientationIds(),
+            description: "Optional canonical build orientation.",
+          },
         },
       },
       execute: SiteActions.selectSample,
@@ -51,7 +62,40 @@ class SiteActions {
   }
 
   static selectSample(args) {
-    return App.page.selectSample(args.sampleId);
+    return App.page.selectSample(args.sampleId, {
+      unit: args.unit,
+      orientationId: args.orientationId,
+    });
+  }
+
+  static setInspectionOptionsAction() {
+    return {
+      name: "set_inspection_options",
+      description:
+        "Call it only when the visitor asks to change the coordinate unit (mm, cm, in) or build orientation on the currently loaded STL mesh without changing the part.",
+      effect: "write",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          unit: {
+            type: "string",
+            enum: App.page.unitIds(),
+            description: "STL coordinate unit (mm, cm, or in).",
+          },
+          orientationId: {
+            type: "string",
+            enum: App.page.orientationIds(),
+            description: "Canonical build orientation.",
+          },
+        },
+      },
+      execute: SiteActions.setInspectionOptions,
+    };
+  }
+
+  static setInspectionOptions(args) {
+    return App.page.setInspectionOptions(args);
   }
 }
 

@@ -5,15 +5,15 @@
       "name": "design_studio_assistant",
       "front_man": "design_studio_assistant",
       "hocon": "./design_studio_assistant.network.json",
-      "description": "Inspect synthetic STL bounding-box dimensions and check printability and synthetic demo quotes with the partner workshop.",
+      "description": "Inspect synthetic STL mesh bounds, watertightness, signed volume, and 6-orientation overhangs, and check true-volume quotes with the partner workshop.",
       "tags": [
         "agentified-website",
         "synthetic-demo"
       ],
       "sample_queries": [
-        "What are the bounding-box dimensions of the currently loaded STL part?",
+        "What are the watertightness, signed volume, and best orientation of the active STL part?",
         "Load the mounting_bracket_90x45x30 synthetic STL sample on the page.",
-        "Ask Synthetic Additive Workshop if the active STL bounding box is printable and what the synthetic quote is for 2 units.",
+        "Ask Synthetic Additive Workshop if the active STL is printable in its selected orientation and what the synthetic quote is for 2 units.",
         "Can you check wall thickness, repair non-manifold edges, or render the mesh in 3D?"
       ]
     }
@@ -72,7 +72,8 @@
     "bridge": "./bridge/action-bridge.html",
     "agentTools": [
       "get_design_state",
-      "select_sample_stl"
+      "select_sample_stl",
+      "set_inspection_options"
     ]
   }
 }

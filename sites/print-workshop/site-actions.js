@@ -10,11 +10,71 @@ class SiteActions {
     actions.register(SiteActions.setCalculatorAction());
   }
 
+  static quoteInputSchema() {
+    return {
+      type: "object",
+      additionalProperties: false,
+      required: ["sizeXmm", "sizeYmm", "sizeZmm", "volumeCm3", "volumeReliable"],
+      properties: {
+        sizeXmm: {
+          type: "number",
+          minimum: 0.001,
+          maximum: 5000,
+          description: "Oriented X size in millimeters.",
+        },
+        sizeYmm: {
+          type: "number",
+          minimum: 0.001,
+          maximum: 5000,
+          description: "Oriented Y size in millimeters.",
+        },
+        sizeZmm: {
+          type: "number",
+          minimum: 0.001,
+          maximum: 5000,
+          description: "Oriented Z build height in millimeters.",
+        },
+        volumeCm3: {
+          type: "number",
+          minimum: 0,
+          maximum: 100000,
+          description: "True signed mesh volume in cm3 (pass 0 when volumeReliable is false).",
+        },
+        volumeReliable: {
+          type: "boolean",
+          description: "True only when the STL is a closed outward-oriented watertight mesh.",
+        },
+        orientationId: {
+          type: "string",
+          enum: App.page.orientationIds(),
+          description: "Selected canonical build orientation.",
+        },
+        overhangAreaMm2: {
+          type: "number",
+          minimum: 0,
+          maximum: 50000000,
+          description: "Unsupported overhang area excluding the build plate in mm2.",
+        },
+        materialId: {
+          type: "string",
+          enum: App.page.materialIds(),
+          description: "Synthetic material ID from website_get_workshop_state.",
+        },
+        quantity: {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          description: "Quantity of parts (1 to 100).",
+        },
+      },
+    };
+  }
+
   static readStateAction() {
     return {
       name: "get_workshop_state",
       description:
-        "Read synthetic envelope limits, synthetic materials, current calculator inputs, latest evaluation, and version. Call before answering about workshop limits or current calculator state.",
+        "Read synthetic envelope limits, synthetic materials and volume/orientation rates, current calculator inputs, latest evaluation, notMeasured notes, and version.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -33,44 +93,9 @@ class SiteActions {
     return {
       name: "evaluate_printability_quote",
       description:
-        "Deterministically check whether bounding-box dimensions (mm) fit the synthetic envelope and compute an explicitly labeled synthetic demo quote without changing page state.",
+        "Deterministically check envelope fit and mesh volume reliability, and compute an explicitly labeled synthetic demo quote from true mesh volume and orientation without changing page state.",
       effect: "read",
-      inputSchema: {
-        type: "object",
-        additionalProperties: false,
-        required: ["sizeXmm", "sizeYmm", "sizeZmm"],
-        properties: {
-          sizeXmm: {
-            type: "number",
-            minimum: 0.001,
-            maximum: 5000,
-            description: "Bounding-box X size in millimeters.",
-          },
-          sizeYmm: {
-            type: "number",
-            minimum: 0.001,
-            maximum: 5000,
-            description: "Bounding-box Y size in millimeters.",
-          },
-          sizeZmm: {
-            type: "number",
-            minimum: 0.001,
-            maximum: 5000,
-            description: "Bounding-box Z size in millimeters.",
-          },
-          materialId: {
-            type: "string",
-            enum: App.page.materialIds(),
-            description: "Synthetic material ID from website_get_workshop_state.",
-          },
-          quantity: {
-            type: "integer",
-            minimum: 1,
-            maximum: 100,
-            description: "Quantity of parts (1 to 100).",
-          },
-        },
-      },
+      inputSchema: SiteActions.quoteInputSchema(),
       execute: SiteActions.evaluateQuote,
     };
   }
@@ -83,44 +108,9 @@ class SiteActions {
     return {
       name: "set_calculator_dimensions",
       description:
-        "Call it only when the visitor asks to update the calculator on the page with bounding-box dimensions, synthetic material, and quantity. Returns the updated evaluation or ok false.",
+        "Call it only when the visitor asks to update the calculator on the page with oriented dimensions, true mesh volume, volumeReliable, orientation, overhang area, material, and quantity.",
       effect: "write",
-      inputSchema: {
-        type: "object",
-        additionalProperties: false,
-        required: ["sizeXmm", "sizeYmm", "sizeZmm"],
-        properties: {
-          sizeXmm: {
-            type: "number",
-            minimum: 0.001,
-            maximum: 5000,
-            description: "Bounding-box X size in millimeters.",
-          },
-          sizeYmm: {
-            type: "number",
-            minimum: 0.001,
-            maximum: 5000,
-            description: "Bounding-box Y size in millimeters.",
-          },
-          sizeZmm: {
-            type: "number",
-            minimum: 0.001,
-            maximum: 5000,
-            description: "Bounding-box Z size in millimeters.",
-          },
-          materialId: {
-            type: "string",
-            enum: App.page.materialIds(),
-            description: "Synthetic material ID from website_get_workshop_state.",
-          },
-          quantity: {
-            type: "integer",
-            minimum: 1,
-            maximum: 100,
-            description: "Quantity of parts (1 to 100).",
-          },
-        },
-      },
+      inputSchema: SiteActions.quoteInputSchema(),
       execute: SiteActions.setCalculator,
     };
   }

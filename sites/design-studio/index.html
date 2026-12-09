@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Synthetic STL Design Studio — Deterministic Geometry &amp; Workshop Linking</title>
+    <title>Synthetic STL Design Studio — Deterministic Mesh Analysis &amp; Workshop Linking</title>
     <link rel="stylesheet" href="styles.css">
     <script type="module" src="script.js"></script>
     <script type="module" src="site.js"></script>
@@ -14,8 +14,9 @@
         <p class="eyebrow">Open Agentic Web — Design Studio Origin (Caller)</p>
         <h1>Synthetic STL Design Studio</h1>
         <p class="notice">
-          Deterministic STL bounding-box inspection runs locally in your browser with zero AI keys.
-          Uses synthetic geometric test solids only.
+          Deterministic STL mesh geometry analysis runs locally in your browser with zero AI keys.
+          Supports ASCII &amp; Binary STL (up to 100,000 triangles), unit scaling, edge-matched
+          watertightness, signed volume reliability, and 6-orientation overhang comparison.
         </p>
       </div>
     </header>
@@ -28,11 +29,20 @@
           <label for="sample-select">Built-in Synthetic STL Sample
             <select id="sample-select"></select>
           </label>
-          <button id="load-sample-btn" type="button">Load &amp; Measure Sample</button>
+          <button id="load-sample-btn" type="button">Load &amp; Analyze Sample</button>
+        </div>
+
+        <div class="field-row">
+          <label for="unit-select">STL Coordinate Unit (Explicitly Labeled)
+            <select id="unit-select"></select>
+          </label>
+          <label for="orientation-select">Build Orientation
+            <select id="orientation-select"></select>
+          </label>
         </div>
 
         <div class="field-group">
-          <label for="stl-file-input">Inspect Local .STL File (ASCII or Binary)
+          <label for="stl-file-input">Inspect Local .STL File (ASCII or Binary, max 100,000 triangles)
             <input id="stl-file-input" type="file" accept=".stl">
           </label>
         </div>
@@ -44,38 +54,91 @@
           <label for="ascii-stl-input">Paste ASCII STL Text
             <textarea id="ascii-stl-input" rows="5" placeholder="solid part&#10;  facet normal 0 0 1&#10;...&#10;endsolid part"></textarea>
           </label>
-          <button id="inspect-ascii-btn" type="submit">Measure Pasted ASCII STL</button>
+          <button id="inspect-ascii-btn" type="submit">Analyze Pasted ASCII STL</button>
         </form>
 
         <p id="stl-error" class="error-banner" role="alert" hidden></p>
       </section>
 
       <section class="card" aria-labelledby="measurement-heading">
-        <h2 id="measurement-heading">Deterministic Bounding Box</h2>
+        <h2 id="measurement-heading">Deterministic STL Mesh Analysis</h2>
         <dl class="kv-list">
-          <dt>Active Part</dt><dd id="part-name">—</dd>
-          <dt>Source</dt><dd id="part-source">—</dd>
-          <dt>STL Format</dt><dd id="stl-format">—</dd>
-          <dt>Triangles</dt><dd id="triangle-count">—</dd>
-          <dt>Min Corner (mm)</dt><dd id="bbox-min">—</dd>
-          <dt>Max Corner (mm)</dt><dd id="bbox-max">—</dd>
-          <dt>Size X &times; Y &times; Z (mm)</dt><dd id="bbox-size">—</dd>
+          <dt>Part &amp; Mesh</dt>
+          <dd>
+            <div id="part-name">—</div>
+            <div id="part-source">—</div>
+            <div>Format: <span id="stl-format">—</span> · Triangles: <span id="triangle-count">—</span> (limit 100,000)</div>
+            <small id="note-mesh" class="not-measured">—</small>
+          </dd>
+
+          <dt>Units &amp; Bounds</dt>
+          <dd>
+            <div id="selected-unit-label">—</div>
+            <div id="unit-bounds-size">—</div>
+            <div>Canonical mm — Min: <span id="bbox-min">—</span> · Max: <span id="bbox-max">—</span> · Size: <span id="bbox-size">—</span></div>
+            <small id="note-bounds" class="not-measured">—</small>
+          </dd>
+
+          <dt>Edge-Matched Watertightness</dt>
+          <dd>
+            <div id="watertight-status">—</div>
+            <div id="watertight-edges">—</div>
+            <small id="note-watertight" class="not-measured">—</small>
+          </dd>
+
+          <dt>Signed Volume</dt>
+          <dd>
+            <div id="volume-status">—</div>
+            <div id="volume-signed">—</div>
+            <div id="volume-reason">—</div>
+            <small id="note-volume" class="not-measured">—</small>
+          </dd>
+
+          <dt>Selected Orientation Overhang</dt>
+          <dd>
+            <div id="selected-orientation-summary">—</div>
+            <div id="overhang-area">—</div>
+            <div id="base-contact-area">—</div>
+            <small id="note-overhang" class="not-measured">—</small>
+          </dd>
         </dl>
 
         <div id="partner-info" class="partner-box">
           <h3>Linked Partner Workshop</h3>
           <p>
-            When you ask the assistant about printability or a synthetic quote, it asks
+            When you ask the assistant about printability or a synthetic quote, it sends the
+            selected orientation's dimensions, true volume (with <code>volumeReliable</code>), and
+            overhang area to
             <a id="workshop-link" href="http://localhost:8081/">Synthetic Additive Workshop</a>
             after you approve the consent card.
           </p>
         </div>
       </section>
+
+      <section class="card full-span" aria-labelledby="orientations-heading">
+        <h2 id="orientations-heading">Six-Orientation Comparison (Overhang Excludes Build Plate, &gt;45&deg; Threshold)</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Orientation</th>
+                <th>Oriented X &times; Y &times; Z (mm)</th>
+                <th>Z Height (mm)</th>
+                <th>Base Contact (mm&sup2;)</th>
+                <th>Overhang Excl. Base (mm&sup2;)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="orientation-table-body"></tbody>
+          </table>
+        </div>
+        <small id="note-orientations" class="not-measured">—</small>
+      </section>
     </main>
 
     <section id="assistant" class="assistant container" aria-labelledby="assistant-heading">
       <h2 id="assistant-heading">Ask Synthetic STL Design Studio</h2>
-      <p>Switch synthetic STL samples, read exact bounding-box measurements, and ask Synthetic Additive Workshop whether the active part fits its synthetic envelope.</p>
+      <p>Switch synthetic STL samples, change coordinate units or build orientation, read mesh watertightness and signed volume, and ask Synthetic Additive Workshop for a true-volume and orientation synthetic quote.</p>
       <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
       <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
       <div id="agent-app">

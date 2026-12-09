@@ -20,7 +20,7 @@ class BridgeActions {
     return {
       name: "get_workshop_state",
       description:
-        "Read synthetic envelope limits, synthetic materials, and synthetic disclaimer for the workshop. Changes nothing.",
+        "Read synthetic envelope limits, synthetic materials with true-volume and orientation rates, notMeasured notes, and synthetic disclaimer. Changes nothing.",
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,
@@ -42,7 +42,9 @@ class BridgeActions {
       envelopeLimitMm: { ...WorkshopRules.ENVELOPE_LIMIT_MM },
       minAxisMm: WorkshopRules.MIN_AXIS_MM,
       maxQuantity: WorkshopRules.MAX_QUANTITY,
+      orientations: WorkshopRules.orientationIds(),
       materials: WorkshopRules.listMaterials(),
+      notMeasured: { ...WorkshopRules.NOT_MEASURED_NOTES },
     };
   }
 
@@ -50,32 +52,53 @@ class BridgeActions {
     return {
       name: "evaluate_printability_quote",
       description:
-        "Deterministically check whether bounding-box dimensions (mm) fit the synthetic envelope and compute an explicitly labeled synthetic demo quote without changing page state.",
+        "Deterministically check envelope fit and mesh volume reliability, and compute an explicitly labeled synthetic demo quote from true mesh volume and orientation without changing page state.",
       effect: "read",
       availability: "bridge",
       callerOrigins: BridgeActions.CALLERS,
       inputSchema: {
         type: "object",
         additionalProperties: false,
-        required: ["sizeXmm", "sizeYmm", "sizeZmm"],
+        required: ["sizeXmm", "sizeYmm", "sizeZmm", "volumeCm3", "volumeReliable"],
         properties: {
           sizeXmm: {
             type: "number",
             minimum: 0.001,
             maximum: 5000,
-            description: "Bounding-box X size in millimeters.",
+            description: "Oriented X size in millimeters.",
           },
           sizeYmm: {
             type: "number",
             minimum: 0.001,
             maximum: 5000,
-            description: "Bounding-box Y size in millimeters.",
+            description: "Oriented Y size in millimeters.",
           },
           sizeZmm: {
             type: "number",
             minimum: 0.001,
             maximum: 5000,
-            description: "Bounding-box Z size in millimeters.",
+            description: "Oriented Z build height in millimeters.",
+          },
+          volumeCm3: {
+            type: "number",
+            minimum: 0,
+            maximum: 100000,
+            description: "True signed mesh volume in cm3 (pass 0 when volumeReliable is false).",
+          },
+          volumeReliable: {
+            type: "boolean",
+            description: "True only when the STL is a closed outward-oriented watertight mesh.",
+          },
+          orientationId: {
+            type: "string",
+            enum: WorkshopRules.orientationIds(),
+            description: "Selected canonical build orientation.",
+          },
+          overhangAreaMm2: {
+            type: "number",
+            minimum: 0,
+            maximum: 50000000,
+            description: "Unsupported overhang area excluding the build plate in mm2.",
           },
           materialId: {
             type: "string",

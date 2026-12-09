@@ -19,4 +19,4 @@ OZET*.md
 *.tr.md
 
 # Pinned upstream reference and skill bundle
-vendor/
+/vendor/
