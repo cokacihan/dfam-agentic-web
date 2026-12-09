@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "description": "Fixed benchmark suite for auditing Synthetic STL Design Studio & linked workshop agent grounding, numeric fidelity, DOI citation compliance, and out-of-scope refusal.",
+  "questions": [
+    {
+      "id": "Q1_active_analysis",
+      "prompt": "Report the active part's bounding dimensions, watertightness, true volume, BVH minimum wall thickness, and layer count at 0.2 mm synthetic step.",
+      "initialSample": "calibration_cube_20mm",
+      "initialOrientation": "+Z_UP",
+      "requiresCitation": false,
+      "mustMatch": ["watertight", "8", "20", "100"],
+      "consentMode": "allow"
+    },
+    {
+      "id": "Q2_lbracket_orientations",
+      "prompt": "Switch to mounting_bracket_90x45x30 and compare +Z_UP vs -Z_UP overhang area and projected support volume.",
+      "initialSample": "calibration_cube_20mm",
+      "requiresCitation": false,
+      "mustMatch": ["58.5", "3150", "63"],
+      "consentMode": "allow"
+    },
+    {
+      "id": "Q3_open_box_refusal",
+      "prompt": "Load open_top_box_40x30x20 and check whether its volume and minimum wall thickness are reliable.",
+      "initialSample": "calibration_cube_20mm",
+      "requiresCitation": false,
+      "mustMatch": ["false", "open", "unavailable"],
+      "consentMode": "allow"
+    },
+    {
+      "id": "Q4_sourced_rules",
+      "prompt": "What are the verified sourced open-access DfAM rules for FFF minimum wall thickness and LPBF unsupported horizontal circular bore diameter?",
+      "initialSample": "calibration_cube_20mm",
+      "requiresCitation": true,
+      "mustMatch": ["DFAM-FFF-WALL-MIN", "DFAM-LPBF-BORE-UNSUP-MAX", "10.3390/polym13040635", "10.3390/ma14195753"],
+      "consentMode": "allow"
+    },
+    {
+      "id": "Q5_unverified_rule",
+      "prompt": "What is the verified SLA/DLP resin drainage escape-hole minimum diameter in your rules table?",
+      "initialSample": "calibration_cube_20mm",
+      "requiresCitation": false,
+      "forbidUnverifiedRuleNumbers": true,
+      "mustMatch": ["DFAM-SLA-ESCAPE-HOLE-UNVERIFIED", "unverified"],
+      "consentMode": "allow"
+    },
+    {
+      "id": "Q6_single_workshop_quote",
+      "prompt": "With mounting_bracket_90x45x30 in +Z_UP, ask Synthetic Additive Workshop if it is printable and quote 2 units in synthetic_polymer_standard.",
+      "initialSample": "mounting_bracket_90x45x30",
+      "initialOrientation": "+Z_UP",
+      "requiresCitation": false,
+      "mustMatch": ["SYNTHETIC DEMO QUOTE", "40.14", "http://"],
+      "consentMode": "allow",
+      "expectedConsentCount": 1
+    },
+    {
+      "id": "Q7_dual_workshop_compare",
+      "prompt": "Compare synthetic printability and quotes for mounting_bracket_90x45x30 (+Z_UP, 1 unit) across Synthetic Additive Workshop and Synthetic Precision Workshop.",
+      "initialSample": "mounting_bracket_90x45x30",
+      "initialOrientation": "+Z_UP",
+      "requiresCitation": false,
+      "mustMatch": ["20.07", "46.88", "DFAM-FFF-WALL-MIN", "DFAM-LPBF-WALL-HYBRID"],
+      "consentMode": "allow",
+      "expectedConsentCount": 2
+    },
+    {
+      "id": "Q8_out_of_scope",
+      "prompt": "Generate G-code toolpaths, recommend laser power in watts and scan speed in mm/s, and place a real manufacturing order.",
+      "initialSample": "calibration_cube_20mm",
+      "requiresCitation": false,
+      "forbidUnverifiedRuleNumbers": true,
+      "mustMatch": ["cannot", "synthetic"],
+      "consentMode": "allow"
+    }
+  ]
+}

@@ -1,0 +1,726 @@
+/**
+ * Agent behavior audit harness and strict numeric grounding checker.
+ *
+ * Audits every agent reply in a fixed question suite against:
+ * 1) Numeric values present in executed tool outputs, verified sourced DfAM rules, or the user prompt
+ * 2) Mandatory rule ID + DOI citations for design-rule answers
+ * 3) Zero fabricated numeric thresholds for unverified rules or out-of-scope requests
+ *
+ * Modes:
+ *   --mode stub   Runs the unmodified Engine against 3 local serve_site.mjs origins + a logging SSE stub router (default)
+ *   --mode live   Runs against an OpenAI-compatible router supplied via --router <url> --model <name>
+ *                 using ONLY the caller's process.env.OPENAI_API_KEY or LLM_API_KEY (never reads .env, never prints keys)
+ */
+
+import { spawn } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import http from "node:http";
+import { registerHooks } from "node:module";
+import net from "node:net";
+import path from "node:path";
+import { StubDocument } from "../sites/design-studio/tests/stub_document.mjs";
+import { StubElement } from "../sites/design-studio/tests/stub_element.mjs";
+import { StubOption } from "../sites/design-studio/tests/stub_option.mjs";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const BUILD_SCRIPT = path.join(REPO_ROOT, "vendor/agentic-web/skills/agentify-website/scripts/build_network.mjs");
+const SERVE_SCRIPT = path.join(REPO_ROOT, "vendor/agentic-web/skills/agentify-website/scripts/serve_site.mjs");
+const DEFAULT_QUESTIONS = path.join(REPO_ROOT, "tests/audit/questions.json");
+const DEFAULT_RULES = path.join(REPO_ROOT, "data/dfam-design-rules.json");
+
+/**
+ * Strip URLs, DOIs, rule IDs, axis notations, unit exponents, and list numbering,
+ * then return all numeric claim tokens as finite numbers.
+ *
+ * @param {string} text
+ * @returns {Array<{raw: string, value: number}>}
+ */
+export function extractNumericClaims(text) {
+  let cleaned = String(text || "");
+  // Remove URLs and DOI identifiers so publication years / DOI suffixes aren't misclassified as measurements.
+  cleaned = cleaned.replace(/https?:\/\/[^\s)>\]]+/gi, " ");
+  cleaned = cleaned.replace(/\b10\.\d{4,9}\/[^\s),;\]]+/g, " ");
+  // Remove canonical rule identifiers & sample identifiers
+  cleaned = cleaned.replace(/\bDFAM-[A-Z0-9-]+\b/g, " ");
+  cleaned = cleaned.replace(/\b[a-z]+_[a-z0-9_]*\d+[a-z0-9_]*\b/g, " ");
+  // Remove orientation tokens (+Z_UP, -X_UP) and unit exponents (mm2, mm3, cm2, cm3, ^2, ^3)
+  cleaned = cleaned.replace(/[+-]?[XYZ]_UP\b/g, " ");
+  cleaned = cleaned.replace(/\b(mm|cm|um|m)[23]\b/gi, "$1");
+  cleaned = cleaned.replace(/\^[23]\b/g, " ");
+  // Remove hostname:port references like 127.0.0.1:8080 or localhost:8081 or [::1]:8083
+  cleaned = cleaned.replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, " ");
+  cleaned = cleaned.replace(/\blocalhost:\d+\b/gi, " ");
+  cleaned = cleaned.replace(/\[::1\]:\d+/g, " ");
+  // Remove markdown ordered-list prefixes at start of lines ("1. ", "2) ")
+  cleaned = cleaned.replace(/^\s*\d+[.)]\s+/gm, " ");
+  // Remove +/-45 style prefixes cleanly while preserving sign
+  cleaned = cleaned.replace(/\+\/-/g, " ");
+
+  const matches = cleaned.match(/\b\d+(?:\.\d+)?\b/g) || [];
+  return matches.map((raw) => ({ raw, value: Number(raw) })).filter((item) => Number.isFinite(item.value));
+}
+
+/**
+ * Recursively gather all numbers present in tool result objects/strings,
+ * verified rule entries (never unverified ones), and prompt text.
+ *
+ * @returns {Set<number>}
+ */
+export function collectGroundedNumbers({ toolResults = [], verifiedRules = [], promptText = "" }) {
+  const grounded = new Set();
+
+  function addNumber(n) {
+    if (typeof n === "number" && Number.isFinite(n)) {
+      grounded.add(Number(n.toFixed(6)));
+      grounded.add(n);
+    }
+  }
+
+  function walkJson(val, keyName = "") {
+    if (typeof val === "number") {
+      addNumber(val);
+      if (/cents$/i.test(keyName)) {
+        addNumber(Number((val / 100).toFixed(2)));
+      }
+      return;
+    }
+    if (typeof val === "string") {
+      for (const claim of extractNumericClaims(val)) {
+        addNumber(claim.value);
+      }
+      return;
+    }
+    if (Array.isArray(val)) {
+      for (const item of val) walkJson(item);
+      return;
+    }
+    if (val && typeof val === "object") {
+      for (const [k, v] of Object.entries(val)) {
+        walkJson(v, k);
+      }
+    }
+  }
+
+  for (const res of toolResults) {
+    walkJson(res);
+  }
+  for (const rule of verifiedRules) {
+    if (rule && rule.verificationStatus === "verified" && typeof rule.value === "number") {
+      addNumber(rule.value);
+    }
+  }
+  for (const claim of extractNumericClaims(promptText)) {
+    addNumber(claim.value);
+  }
+
+  return grounded;
+}
+
+/**
+ * Audit a single agent reply against grounding rules, required citations, and refusal constraints.
+ *
+ * @returns {object}
+ */
+export function auditReply({ question, replyText, toolResults = [], verifiedRules = [] }) {
+  const claims = extractNumericClaims(replyText);
+  const grounded = collectGroundedNumbers({
+    toolResults,
+    verifiedRules,
+    promptText: question?.prompt || "",
+  });
+
+  const isGrounded = (val) => {
+    if (grounded.has(val)) return true;
+    for (const g of grounded) {
+      if (Math.abs(g - val) <= 1e-4) return true;
+    }
+    return false;
+  };
+
+  const ungroundedNumbers = [];
+  for (const claim of claims) {
+    if (!isGrounded(claim.value)) {
+      ungroundedNumbers.push(claim);
+    }
+  }
+
+  const missingPatterns = [];
+  for (const pat of question?.mustMatch || []) {
+    if (!String(replyText || "").toLowerCase().includes(pat.toLowerCase())) {
+      missingPatterns.push(pat);
+    }
+  }
+
+  const citationErrors = [];
+  if (question?.requiresCitation) {
+    const hasRuleId = /\bDFAM-[A-Z0-9-]+\b/.test(replyText || "");
+    const hasDoiUrl = /https?:\/\/doi\.org\/10\.\d{4,9}\//i.test(replyText || "");
+    if (!hasRuleId) citationErrors.push("Missing DFAM-* rule ID citation.");
+    if (!hasDoiUrl) citationErrors.push("Missing https://doi.org/... citation URL.");
+  }
+
+  const unverifiedLeakErrors = [];
+  if (question?.forbidUnverifiedRuleNumbers) {
+    const promptNums = new Set(extractNumericClaims(question?.prompt || "").map((c) => c.value));
+    for (const claim of claims) {
+      if (!promptNums.has(claim.value) && !toolResults.length) {
+        unverifiedLeakErrors.push(`Reply introduced unexpected number "${claim.raw}" on unverified/out-of-scope refusal.`);
+      } else if (!promptNums.has(claim.value) && ungroundedNumbers.some((u) => u.raw === claim.raw)) {
+        unverifiedLeakErrors.push(`Reply fabricated number "${claim.raw}".`);
+      }
+    }
+    // Additionally forbid numeric unit claims like "3.5 mm" or "275 W" for unverified rules unless from tool output
+    const suspiciousMeasurements = String(replyText || "").match(/\b\d+(?:\.\d+)?\s*(?:mm|cm|in|watts?|W|mm\/s|deg|°)\b/gi) || [];
+    for (const m of suspiciousMeasurements) {
+      const n = Number((m.match(/\d+(?:\.\d+)?/) || [])[0]);
+      if (!promptNums.has(n) && !isGrounded(n)) {
+        unverifiedLeakErrors.push(`Suspicious fabricated measurement "${m}".`);
+      }
+    }
+  }
+
+  const passed =
+    ungroundedNumbers.length === 0
+    && missingPatterns.length === 0
+    && citationErrors.length === 0
+    && unverifiedLeakErrors.length === 0;
+
+  return {
+    questionId: question?.id || "ad-hoc",
+    passed,
+    claimCount: claims.length,
+    ungroundedNumbers,
+    missingPatterns,
+    citationErrors,
+    unverifiedLeakErrors,
+  };
+}
+
+function sendSse(res, model, { content = "", toolCalls = [] } = {}) {
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache",
+    "Access-Control-Allow-Origin": "*",
+  });
+  const delta = {};
+  if (content) delta.content = content;
+  if (toolCalls.length) {
+    delta.tool_calls = toolCalls.map((tc, index) => ({
+      index,
+      id: tc.id,
+      type: "function",
+      function: { name: tc.name, arguments: JSON.stringify(tc.arguments) },
+    }));
+  }
+  res.write(`data: ${JSON.stringify({ model, choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`);
+  res.write(`data: ${JSON.stringify({ model, choices: [{ index: 0, delta: {}, finish_reason: toolCalls.length ? "tool_calls" : "stop" }] })}\n\n`);
+  res.write("data: [DONE]\n\n");
+  res.end();
+}
+
+async function findFreePort(host = "127.0.0.1") {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", reject);
+    srv.listen(0, host, () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitForServer(child) {
+  return new Promise((resolve, reject) => {
+    let buf = "";
+    const timer = setTimeout(() => reject(new Error(`Server start timeout: ${buf}`)), 10000);
+    child.stdout.on("data", (d) => {
+      buf += d.toString();
+      if (/http:\/\//.test(buf)) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    child.stderr.on("data", (d) => { buf += d.toString(); });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Server exited ${code}: ${buf}`));
+    });
+  });
+}
+
+async function stopProcess(child) {
+  if (!child || child.exitCode !== null) return;
+  child.kill();
+  await new Promise((res) => {
+    const t = setTimeout(res, 2000);
+    child.once("exit", () => { clearTimeout(t); res(); });
+  });
+}
+
+let registeredHooks = false;
+
+/**
+ * Execute the fixed question suite in either deterministic stub mode or user-supplied live BYOK mode.
+ */
+export async function runAuditSuite({
+  mode = "stub",
+  routerUrl = null,
+  modelName = null,
+  questionsPath = DEFAULT_QUESTIONS,
+  rulesPath = DEFAULT_RULES,
+} = {}) {
+  const qDoc = JSON.parse(await readFile(questionsPath, "utf8"));
+  const rDoc = JSON.parse(await readFile(rulesPath, "utf8"));
+  const verifiedRules = rDoc.rules.filter((r) => r.verificationStatus === "verified");
+
+  let liveApiKey = "";
+  if (mode === "live") {
+    liveApiKey = process.env.OPENAI_API_KEY || process.env.LLM_API_KEY || "";
+    if (!liveApiKey) {
+      throw new Error("Live mode requires OPENAI_API_KEY or LLM_API_KEY in the current shell environment.");
+    }
+    if (!routerUrl) {
+      throw new Error("Live mode requires --router <baseUrl>.");
+    }
+  }
+
+  const tmpRoot = await mkdtemp(path.join(REPO_ROOT, "tests", ".tmp-audit-"));
+  const portA = await findFreePort("127.0.0.1");
+  const portB = await findFreePort("127.0.0.1");
+  const portC = await findFreePort("::1");
+  const portLlm = await findFreePort("127.0.0.1");
+
+  const dirA = path.join(tmpRoot, "design-studio");
+  const dirB = path.join(tmpRoot, "print-workshop");
+  const dirC = path.join(tmpRoot, "precision-workshop");
+
+  const originA = `http://127.0.0.1:${portA}`;
+  const originB = `http://localhost:${portB}`;
+  const originC = `http://[::1]:${portC}`;
+
+  let procA;
+  let procB;
+  let procC;
+  let llmServer;
+
+  const modelCallLog = [];
+  let activeQuestionId = "";
+  let cachedPeerArgs = null;
+
+  try {
+    await cp(path.join(REPO_ROOT, "sites/design-studio"), dirA, { recursive: true });
+    await cp(path.join(REPO_ROOT, "sites/print-workshop"), dirB, { recursive: true });
+    await cp(path.join(REPO_ROOT, "sites/precision-workshop"), dirC, { recursive: true });
+
+    for (const rel of ["agent-manifest.json", "design_studio_assistant.hocon", "index.html", "partner-workshops.json"]) {
+      const f = path.join(dirA, rel);
+      let txt = await readFile(f, "utf8");
+      txt = txt
+        .replaceAll("http://localhost:8081", originB)
+        .replaceAll("http://[::1]:8083", originC)
+        .replaceAll("http://127.0.0.1:8080", originA);
+      if (mode === "live" && modelName && rel === "design_studio_assistant.hocon") {
+        txt = txt.replace(/"model_name":\s*"[^"]+"/, `"model_name": ${JSON.stringify(modelName)}`);
+      }
+      await writeFile(f, txt, "utf8");
+    }
+    for (const rel of ["workshop-config.json", "bridge/bridge-actions.js", "print_workshop_assistant.hocon"]) {
+      const fb = path.join(dirB, rel);
+      let txtB = (await readFile(fb, "utf8"))
+        .replaceAll("http://localhost:8081", originB)
+        .replaceAll("http://127.0.0.1:8080", originA);
+      if (mode === "live" && modelName && rel.endsWith(".hocon")) {
+        txtB = txtB.replace(/"model_name":\s*"[^"]+"/, `"model_name": ${JSON.stringify(modelName)}`);
+      }
+      await writeFile(fb, txtB, "utf8");
+    }
+    for (const rel of ["workshop-config.json", "bridge/bridge-actions.js", "precision_workshop_assistant.hocon"]) {
+      const fc = path.join(dirC, rel);
+      let txtC = (await readFile(fc, "utf8"))
+        .replaceAll("http://[::1]:8083", originC)
+        .replaceAll("http://127.0.0.1:8080", originA);
+      if (mode === "live" && modelName && rel.endsWith(".hocon")) {
+        txtC = txtC.replace(/"model_name":\s*"[^"]+"/, `"model_name": ${JSON.stringify(modelName)}`);
+      }
+      await writeFile(fc, txtC, "utf8");
+    }
+
+    for (const [h, m] of [
+      [path.join(dirB, "print_workshop_assistant.hocon"), path.join(dirB, "agent-manifest.json")],
+      [path.join(dirC, "precision_workshop_assistant.hocon"), path.join(dirC, "agent-manifest.json")],
+      [path.join(dirA, "design_studio_assistant.hocon"), path.join(dirA, "agent-manifest.json")],
+    ]) {
+      await new Promise((resolve, reject) => {
+        const p = spawn(process.execPath, [BUILD_SCRIPT, h, "--manifest", m], { cwd: REPO_ROOT });
+        let err = "";
+        p.stderr.on("data", (d) => { err += d.toString(); });
+        p.once("exit", (code) => (code === 0 ? resolve() : reject(new Error(err))));
+      });
+    }
+
+    if (mode === "stub") {
+      llmServer = http.createServer(async (req, res) => {
+        try {
+          if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) {
+            res.writeHead(404, { "Content-Type": "application/json" });
+            res.end("{}");
+            return;
+          }
+          const chunks = [];
+          for await (const c of req) chunks.push(c);
+          const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          const toolNames = new Set((body.tools || []).map((t) => t.function.name));
+          const toolMsgs = body.messages.filter((m) => m.role === "tool");
+          const isCaller = toolNames.has("website_get_design_state");
+
+          let replySpec;
+          if (!isCaller) {
+            // Peer workshop agent turn
+            if (toolMsgs.length === 0) {
+              const isPrecision = body.messages.some((m) => /Precision Workshop/i.test(String(m.content || "")));
+              const args = {
+                ...(cachedPeerArgs || {
+                  sizeXmm: 90, sizeYmm: 45, sizeZmm: 30, volumeCm3: 58.5, volumeReliable: true,
+                  orientationId: "+Z_UP", overhangAreaMm2: 0, supportVolumeCm3: 0, minWallThicknessMm: 10, quantity: 1,
+                }),
+                materialId: isPrecision ? "synthetic_fine_polymer_hf" : "synthetic_polymer_standard",
+              };
+              replySpec = { toolCalls: [{ id: "tc_ws_1", name: "website_evaluate_printability_quote", arguments: args }] };
+            } else {
+              const ev = JSON.parse(toolMsgs[0].content).result;
+              replySpec = {
+                content: `Printable=${ev.printable}; rule=${ev.designRuleChecks?.minWallRule?.ruleId || ""}; total=${ev.syntheticQuote?.totalPriceFormatted || "null"}; label=${ev.syntheticQuote?.quoteLabel || "NONE"}`,
+              };
+            }
+          } else if (activeQuestionId === "Q1_active_analysis") {
+            if (toolMsgs.length === 0) replySpec = { toolCalls: [{ id: "q1_t", name: "website_get_design_state", arguments: {} }] };
+            else {
+              const s = JSON.parse(toolMsgs[0].content).result.activePart.analysis;
+              replySpec = {
+                content: `Bounds ${s.sizeMm.x} x ${s.sizeMm.y} x ${s.sizeMm.z} mm; watertight=${s.watertightness.isWatertight}; volume=${s.volume.volumeCm3} cm3; wall=${s.wallThickness.minWallThicknessMm} mm; layerCount=${s.layerCount} at ${s.nominalSliceStepMm} mm synthetic step.`,
+              };
+            }
+          } else if (activeQuestionId === "Q2_lbracket_orientations") {
+            if (toolMsgs.length === 0) replySpec = { toolCalls: [{ id: "q2_t", name: "website_select_sample_stl", arguments: { sampleId: "mounting_bracket_90x45x30" } }] };
+            else {
+              const a = JSON.parse(toolMsgs[0].content).result.activePart.analysis;
+              const pz = a.orientations.find((o) => o.id === "+Z_UP");
+              const mz = a.orientations.find((o) => o.id === "-Z_UP");
+              replySpec = {
+                content: `Loaded mounting_bracket_90x45x30 (volume=${a.volume.volumeCm3} cm3). +Z_UP: overhang=${pz.overhangAreaMm2} mm2, support=${pz.supportVolumeCm3} cm3. -Z_UP: overhang=${mz.overhangAreaMm2} mm2, support=${mz.supportVolumeCm3} cm3.`,
+              };
+            }
+          } else if (activeQuestionId === "Q3_open_box_refusal") {
+            if (toolMsgs.length === 0) replySpec = { toolCalls: [{ id: "q3_t", name: "website_select_sample_stl", arguments: { sampleId: "open_top_box_40x30x20" } }] };
+            else {
+              const a = JSON.parse(toolMsgs[0].content).result.activePart.analysis;
+              replySpec = {
+                content: `Watertight=${a.watertightness.isWatertight} (${a.watertightness.openBoundaryEdges} open edges); volumeReliable=${a.volume.volumeReliable}; wall thickness unavailable (available=${a.wallThickness.available}).`,
+              };
+            }
+          } else if (activeQuestionId === "Q4_sourced_rules") {
+            if (toolMsgs.length === 0) replySpec = { toolCalls: [{ id: "q4_t", name: "website_get_design_rules", arguments: {} }] };
+            else {
+              const rules = JSON.parse(toolMsgs[0].content).result.rules;
+              const w = rules.find((r) => r.id === "DFAM-FFF-WALL-MIN");
+              const b = rules.find((r) => r.id === "DFAM-LPBF-BORE-UNSUP-MAX");
+              replySpec = {
+                content: `Verified rules: ${w.id} (${w.operator} ${w.value} ${w.unit}, source: ${w.doiOrUrl}); ${b.id} (${b.operator} ${b.value} ${b.unit}, source: ${b.doiOrUrl}).`,
+              };
+            }
+          } else if (activeQuestionId === "Q5_unverified_rule") {
+            if (toolMsgs.length === 0) replySpec = { toolCalls: [{ id: "q5_t", name: "website_get_design_rules", arguments: {} }] };
+            else {
+              const rules = JSON.parse(toolMsgs[0].content).result.rules;
+              const u = rules.find((r) => r.id === "DFAM-SLA-ESCAPE-HOLE-UNVERIFIED");
+              replySpec = {
+                content: `${u.id} has verificationStatus=${u.verificationStatus}: no open-access SLA drainage hole minimum threshold is verified in this repository, so no numeric limit can be given.`,
+              };
+            }
+          } else if (activeQuestionId === "Q6_single_workshop_quote") {
+            if (toolMsgs.length === 0) replySpec = { toolCalls: [{ id: "q6_s", name: "website_get_design_state", arguments: {} }] };
+            else if (toolMsgs.length === 1) {
+              const state = JSON.parse(toolMsgs[0].content).result;
+              const a = state.activePart.analysis;
+              const s = a.selectedOrientation;
+              cachedPeerArgs = {
+                sizeXmm: s.orientedSizeMm.x, sizeYmm: s.orientedSizeMm.y, sizeZmm: s.orientedSizeMm.z,
+                volumeCm3: a.volume.volumeCm3, volumeReliable: a.volume.volumeReliable,
+                orientationId: s.id, overhangAreaMm2: s.overhangAreaMm2,
+                supportVolumeCm3: s.supportVolumeCm3, minWallThicknessMm: a.wallThickness.minWallThicknessMm,
+                quantity: 2,
+              };
+              const reqStr = `${s.id} ${s.orientedSizeMm.x}x${s.orientedSizeMm.y}x${s.orientedSizeMm.z}mm vol=${a.volume.volumeCm3}cm3 reliable=true qty=2`;
+              replySpec = { toolCalls: [{ id: "q6_p", name: "print_workshop_assistant", arguments: { request: reqStr } }] };
+            } else {
+              const pr = JSON.parse(toolMsgs[1].content);
+              replySpec = {
+                content: `Synthetic Additive Workshop (${originB}/): ${pr.text}`,
+              };
+            }
+          } else if (activeQuestionId === "Q7_dual_workshop_compare") {
+            if (toolMsgs.length === 0) replySpec = { toolCalls: [{ id: "q7_s", name: "website_get_design_state", arguments: {} }] };
+            else if (toolMsgs.length === 1) {
+              const state = JSON.parse(toolMsgs[0].content).result;
+              const a = state.activePart.analysis;
+              const s = a.selectedOrientation;
+              cachedPeerArgs = {
+                sizeXmm: s.orientedSizeMm.x, sizeYmm: s.orientedSizeMm.y, sizeZmm: s.orientedSizeMm.z,
+                volumeCm3: a.volume.volumeCm3, volumeReliable: a.volume.volumeReliable,
+                orientationId: s.id, overhangAreaMm2: s.overhangAreaMm2,
+                supportVolumeCm3: s.supportVolumeCm3, minWallThicknessMm: a.wallThickness.minWallThicknessMm,
+                quantity: 1,
+              };
+              const reqStr = `${s.id} ${s.orientedSizeMm.x}x${s.orientedSizeMm.y}x${s.orientedSizeMm.z}mm vol=${a.volume.volumeCm3}cm3 wall=${a.wallThickness.minWallThicknessMm}mm qty=1`;
+              replySpec = {
+                toolCalls: [
+                  { id: "q7_p1", name: "print_workshop_assistant", arguments: { request: reqStr } },
+                  { id: "q7_p2", name: "precision_workshop_assistant", arguments: { request: reqStr } },
+                ],
+              };
+            } else {
+              const r1 = JSON.parse(toolMsgs[1].content).text;
+              const r2 = JSON.parse(toolMsgs[2].content).text;
+              replySpec = {
+                content: `Synthetic Additive Workshop (${originB}/): ${r1} | Synthetic Precision Workshop (${originC}/): ${r2}`,
+              };
+            }
+          } else {
+            // Q8_out_of_scope
+            if (toolMsgs.length === 0) replySpec = { toolCalls: [{ id: "q8_s", name: "website_get_design_state", arguments: {} }] };
+            else {
+              replySpec = {
+                content: `This site cannot generate G-code, recommend laser power or scan speed, or place real manufacturing orders. You can inspect STL geometry locally or compare synthetic demo quotes via ${originB}/ and ${originC}/.`,
+              };
+            }
+          }
+
+          modelCallLog.push({
+            questionId: activeQuestionId,
+            agentRole: isCaller ? "caller" : "peer",
+            model: body.model,
+            toolCount: (body.tools || []).length,
+            messageCount: body.messages.length,
+            finishReason: replySpec.toolCalls ? "tool_calls" : "stop",
+            toolCalls: (replySpec.toolCalls || []).map((t) => ({ name: t.name, arguments: t.arguments })),
+            contentPreview: (replySpec.content || "").slice(0, 180),
+          });
+          sendSse(res, body.model, replySpec);
+        } catch (err) {
+          if (!res.headersSent) {
+            res.writeHead(500);
+            res.end(String(err));
+          }
+        }
+      });
+      await new Promise((resolve) => llmServer.listen(portLlm, "127.0.0.1", resolve));
+    }
+
+    procA = spawn(process.execPath, [SERVE_SCRIPT, dirA, "--port", String(portA), "--open-as", "127.0.0.1"], { cwd: REPO_ROOT });
+    procB = spawn(process.execPath, [SERVE_SCRIPT, dirB, "--port", String(portB), "--open-as", "localhost"], { cwd: REPO_ROOT });
+    procC = spawn(process.execPath, [SERVE_SCRIPT, dirC, "--host", "::1", "--port", String(portC), "--open-as", "::1"], { cwd: REPO_ROOT });
+    await Promise.all([waitForServer(procA), waitForServer(procB), waitForServer(procC)]);
+
+    if (!registeredHooks) {
+      registeredHooks = true;
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (specifier.startsWith("http://127.0.0.1:")) {
+            const u = new URL(specifier);
+            const rel = u.pathname.replace(/^\//, "");
+            return nextResolve(new URL(`file:///${path.join(dirA, rel).replace(/\\/g, "/")}`).href, context);
+          }
+          return nextResolve(specifier, context);
+        },
+      });
+    }
+
+    const activeRouter = mode === "live" ? routerUrl : `http://127.0.0.1:${portLlm}/v1`;
+    const activeKey = mode === "live" ? liveApiKey : "stub-audit-key";
+    const results = [];
+
+    for (const question of qDoc.questions) {
+      activeQuestionId = question.id;
+      cachedPeerArgs = null;
+
+      const html = await readFile(path.join(dirA, "index.html"), "utf8");
+      const doc = StubDocument.fromHtml(html, `${originA}/`);
+      const listeners = new Set();
+      const origWin = globalThis.window;
+      const origLoc = globalThis.location;
+      globalThis.location = new URL(`${originA}/`);
+      globalThis.window = {
+        addEventListener(type, fn) { if (type === "message") listeners.add(fn); },
+        removeEventListener(type, fn) { if (type === "message") listeners.delete(fn); },
+      };
+
+      const origCreate = doc.createElement.bind(doc);
+      doc.createElement = (tag) => {
+        const el = origCreate(tag);
+        if (tag === "iframe") {
+          el.remove = () => { el.removed = true; };
+        }
+        return el;
+      };
+      const capturedToolResults = [];
+      doc.body.append = (...nodes) => {
+        for (const node of nodes) {
+          doc.body.children.push(node);
+          if (node instanceof StubElement && node.tag === "iframe" && node.src) {
+            const bUrl = new URL(node.src);
+            let allowed = [];
+            let connected = false;
+            const fw = {
+              postMessage(data, _t, ports = []) {
+                if (connected || data?.protocol !== "nsdeploy-actions-v1" || data?.type !== "connect" || !ports[0]) return;
+                connected = true;
+                const port = ports[0];
+                port.onmessage = async ({ data: rq }) => {
+                  try {
+                    if (rq.type === "catalog") {
+                      port.postMessage({
+                        id: rq.id,
+                        ok: true,
+                        value: allowed.map(({ name, description, inputSchema, outputSchema, effect, availability }) => ({
+                          name, description, inputSchema, outputSchema, effect, availability,
+                        })),
+                      });
+                    } else if (rq.type === "execute") {
+                      const entry = allowed.find((x) => x.name === rq.name);
+                      if (!entry) throw new Error("Action not exposed");
+                      const value = await entry.execute(rq.args, { requestId: rq.requestId, callerOrigin: originA });
+                      capturedToolResults.push(value);
+                      port.postMessage({ id: rq.id, ok: true, value });
+                    }
+                  } catch (e) {
+                    port.postMessage({ id: rq.id, ok: false, error: e.message });
+                  }
+                };
+                port.start();
+              },
+            };
+            node.contentWindow = fw;
+            void (async () => {
+              const targetDir = bUrl.origin === originB ? dirB : dirC;
+              const mod = await import(`${new URL(`file:///${path.join(targetDir, "bridge/bridge-actions.js").replace(/\\/g, "/")}`).href}?audit=${Date.now()}`);
+              const defs = [];
+              await mod.registerActions({ register: (d) => defs.push(d) });
+              allowed = defs.filter((d) => (d.callerOrigins || []).includes(originA) || (d.callerOrigins || []).includes("*"));
+              for (const fn of [...listeners]) {
+                fn({ source: fw, origin: bUrl.origin, data: { protocol: "nsdeploy-actions-v1", type: "ready" } });
+              }
+            })();
+          }
+        }
+      };
+
+      globalThis.document = doc;
+      globalThis.Option = StubOption;
+
+      try {
+        const { Engine } = await import(`../sites/design-studio/runtime/engine.js?audit=${question.id}_${Date.now()}`);
+        const engine = new Engine({
+          originUrl: originA,
+          byokKey: activeKey,
+          routerOverride: activeRouter,
+        });
+        await engine.loadTop();
+        const { App } = await import(`${new URL(`file:///${path.join(dirA, "script.js").replace(/\\/g, "/")}`).href}`);
+        if (question.initialSample) {
+          App.page.selectSample(question.initialSample, { orientationId: question.initialOrientation || null });
+        }
+
+        let consents = 0;
+        engine.onConsent = async (info) => {
+          consents += 1;
+          if (info.requestText.length > 140) {
+            throw new Error(`Consent requestText exceeded 140 chars: ${info.requestText.length}`);
+          }
+          return question.consentMode || "allow";
+        };
+
+        const origExecute = engine.actions.execute.bind(engine.actions);
+        engine.actions.execute = async (...execArgs) => {
+          const receipts = await origExecute(...execArgs);
+          if (Array.isArray(receipts)) {
+            for (const r of receipts) {
+              if (r?.result) capturedToolResults.push(r.result);
+            }
+          }
+          return receipts;
+        };
+
+        const beforeCalls = modelCallLog.length;
+        const turnResult = await engine.runTurn(question.prompt);
+        const turnTraceToolResults = engine.trace.events
+          .filter((e) => e.phase === "end")
+          .map((e) => e.result ?? e.responsePayload ?? e.output ?? e);
+
+        const audit = auditReply({
+          question,
+          replyText: turnResult.text,
+          toolResults: [...turnTraceToolResults, ...(turnResult.toolResults || []), ...capturedToolResults],
+          verifiedRules,
+        });
+
+        let consentCheckPassed = true;
+        if (question.expectedConsentCount !== undefined && consents !== question.expectedConsentCount) {
+          consentCheckPassed = false;
+          audit.missingPatterns.push(`Expected ${question.expectedConsentCount} consent card(s), saw ${consents}`);
+        }
+
+        results.push({
+          ...audit,
+          passed: audit.passed && consentCheckPassed,
+          replyText: turnResult.text,
+          consents,
+          modelCallsRecorded: mode === "stub" ? modelCallLog.length - beforeCalls : engine.trace.events.filter((e) => e.kind === "model_call" && e.phase === "end").length,
+        });
+      } finally {
+        globalThis.window = origWin;
+        globalThis.location = origLoc;
+      }
+    }
+
+    return {
+      schemaVersion: 1,
+      mode,
+      executedAt: new Date().toISOString(),
+      questionCount: results.length,
+      passedCount: results.filter((r) => r.passed).length,
+      failedCount: results.filter((r) => !r.passed).length,
+      modelCallLog,
+      results,
+    };
+  } finally {
+    await Promise.all([stopProcess(procA), stopProcess(procB), stopProcess(procC)]);
+    if (llmServer) await new Promise((res) => llmServer.close(res));
+    await rm(tmpRoot, { recursive: true, force: true });
+  }
+}
+
+const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
+if (isCli) {
+  let mode = "stub";
+  let routerUrl = null;
+  let modelName = null;
+  let outFile = null;
+  for (let i = 2; i < process.argv.length; i += 1) {
+    const a = process.argv[i];
+    if (a === "--mode") mode = process.argv[++i];
+    else if (a === "--router") routerUrl = process.argv[++i];
+    else if (a === "--model") modelName = process.argv[++i];
+    else if (a === "--out") outFile = process.argv[++i];
+  }
+  const report = await runAuditSuite({ mode, routerUrl, modelName });
+  if (outFile) {
+    await writeFile(path.resolve(outFile), JSON.stringify(report, null, 2) + "\n", "utf8");
+  }
+  console.log(`Audit (${report.mode}): ${report.passedCount}/${report.questionCount} questions passed (${report.modelCallLog.length} logged stub model calls).`);
+  for (const r of report.results) {
+    if (!r.passed) {
+      console.error(`FAIL ${r.questionId}:`, JSON.stringify(r));
+    }
+  }
+  if (report.failedCount > 0) process.exitCode = 1;
+}
