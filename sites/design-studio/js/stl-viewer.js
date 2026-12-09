@@ -41,17 +41,18 @@ export class StlViewer {
     }
     try {
       const THREE = await import("../lib/three-0.170.0/three.module.min.js");
-      const width = Math.max(280, this.containerEl.clientWidth || 520);
-      const height = 300;
+      const width = Math.max(240, this.containerEl.clientWidth || 560);
+      const height = Math.max(260, Math.min(380, Math.round(width * 0.62)));
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(width, height);
-      renderer.setClearColor(0xf8fafc, 1);
+      renderer.setSize(width, height, false);
+      renderer.domElement.style.width = "100%";
+      renderer.domElement.style.height = `${height}px`;
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 10000);
 
-      scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+      scene.add(new THREE.AmbientLight(0xffffff, 0.78));
       const keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
       keyLight.position.set(160, 240, 180);
       scene.add(keyLight);
@@ -59,16 +60,14 @@ export class StlViewer {
       fillLight.position.set(-140, -80, -120);
       scene.add(fillLight);
 
-      const plateGrid = new THREE.GridHelper(250, 10, 0x64748b, 0xcbd5e1);
-      scene.add(plateGrid);
-
       this.THREE = THREE;
       this.renderer = renderer;
       this.scene = scene;
       this.camera = camera;
-      this.plateGrid = plateGrid;
+      this.applyColorScheme();
       this.containerEl.replaceChildren(renderer.domElement);
       this.bindControls(renderer.domElement);
+      this.bindResponsiveResize();
       this.ready = true;
 
       if (this.statusEl) {
@@ -82,6 +81,50 @@ export class StlViewer {
         this.statusEl.textContent = "3D WebGL preview unavailable in this environment; all deterministic measurements above remain active.";
       }
       console.warn("STL 3D viewer skipped:", error?.message || error);
+    }
+  }
+
+  applyColorScheme() {
+    if (!this.THREE || !this.renderer || !this.scene) return;
+    const isDark = typeof window !== "undefined"
+      && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches;
+    this.renderer.setClearColor(isDark ? 0x1a1d22 : 0xf8f8fa, 1);
+    if (this.plateGrid) {
+      this.scene.remove(this.plateGrid);
+      this.plateGrid.geometry?.dispose?.();
+      if (Array.isArray(this.plateGrid.material)) {
+        this.plateGrid.material.forEach((m) => m.dispose?.());
+      } else {
+        this.plateGrid.material?.dispose?.();
+      }
+    }
+    const grid = new this.THREE.GridHelper(
+      250,
+      10,
+      isDark ? 0x4b5563 : 0x8e8e93,
+      isDark ? 0x2a2f38 : 0xd2d2d7,
+    );
+    this.scene.add(grid);
+    this.plateGrid = grid;
+    if (this.ready) this.renderCamera();
+  }
+
+  bindResponsiveResize() {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    mq?.addEventListener?.("change", () => this.applyColorScheme());
+    if (typeof ResizeObserver === "function" && this.containerEl) {
+      const ro = new ResizeObserver(() => {
+        if (!this.ready || !this.containerEl) return;
+        const w = Math.max(240, this.containerEl.clientWidth || 560);
+        const h = Math.max(260, Math.min(380, Math.round(w * 0.62)));
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h, false);
+        this.renderer.domElement.style.height = `${h}px`;
+        this.renderCamera();
+      });
+      ro.observe(this.containerEl);
     }
   }
 

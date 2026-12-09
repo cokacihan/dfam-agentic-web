@@ -96,139 +96,234 @@ function validateConfig(config, rulesDoc, callerOrigins) {
 }
 
 function renderIndexHtml(cfg) {
+  const identity = cfg.identityLine || (
+    cfg.workshopId === "precision-workshop"
+      ? `Fine-feature ${cfg.envelopeLimitMm.x} mm synthetic precision production`
+      : `Standard ${cfg.envelopeLimitMm.x} mm synthetic additive production`
+  );
+  const heroTitle = cfg.heroTitle || (
+    cfg.workshopId === "precision-workshop"
+      ? `Fine-feature ${cfg.envelopeLimitMm.x} mm printability checks and precision synthetic quotes.`
+      : `Standard ${cfg.envelopeLimitMm.x} mm printability checks and true-volume synthetic quotes.`
+  );
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escapeHtml(cfg.siteTitle)} — True-Volume &amp; Orientation Quote</title>
+    <link rel="stylesheet" href="tokens.css">
     <link rel="stylesheet" href="styles.css">
     <script type="module" src="script.js"></script>
     <script type="module" src="site.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
+
     <header class="site-header">
       <div class="container">
-        <p class="eyebrow">${escapeHtml(cfg.eyebrow)}</p>
-        <h1>${escapeHtml(cfg.siteTitle)}</h1>
-        <p id="synthetic-disclaimer" class="notice">${escapeHtml(cfg.syntheticDisclaimer)}</p>
+        <div class="top-bar">
+          <div class="brand-group">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <div class="brand-copy">
+              <span class="brand-name">${escapeHtml(cfg.siteTitle)}</span>
+              <span class="brand-identity">${escapeHtml(identity)}</span>
+            </div>
+          </div>
+          <div class="header-meta">
+            <span class="demo-badge" title="Synthetic quotes and envelopes; not a real commercial workshop">SYNTHETIC DEMO</span>
+            <nav class="top-nav" aria-label="Page sections">
+              <a href="#workspace">Calculator</a>
+              <a href="#rules-heading">Rules</a>
+              <a href="#assistant">Assistant</a>
+            </nav>
+          </div>
+        </div>
+
+        <div class="hero">
+          <h1 class="hero-title">${escapeHtml(heroTitle)}</h1>
+          <p id="synthetic-disclaimer" class="hero-subtitle">${escapeHtml(cfg.syntheticDisclaimer)}</p>
+          <div class="hero-actions">
+            <button id="hero-evaluate-btn" type="button" class="btn-primary">Analyze sample part</button>
+            <a class="btn-secondary" href="#assistant">Open assistant</a>
+          </div>
+        </div>
+
+        <ol id="how-it-works" class="flow-steps" aria-label="Three-step workflow">
+          <li class="flow-step">
+            <span class="step-num" aria-hidden="true">01</span>
+            <div>
+              <strong>Load part</strong>
+              <span>Enter oriented dimensions here or link from Synthetic STL Design Studio.</span>
+            </div>
+          </li>
+          <li class="flow-step">
+            <span class="step-num" aria-hidden="true">02</span>
+            <div>
+              <strong>DfAM analysis</strong>
+              <span>Validate envelope clearance, watertight volume reliability, and sourced DfAM rules.</span>
+            </div>
+          </li>
+          <li class="flow-step">
+            <span class="step-num" aria-hidden="true">03</span>
+            <div>
+              <strong>Quotes from two workshops</strong>
+              <span>Return deterministic synthetic quotes over the consent-gated action bridge.</span>
+            </div>
+          </li>
+        </ol>
       </div>
     </header>
 
-    <main id="main-content" class="container layout-grid">
-      <section class="card" aria-labelledby="envelope-heading">
-        <h2 id="envelope-heading">Synthetic Build Envelope &amp; Rates</h2>
-        <p id="envelope-summary">
-          Synthetic envelope: ${cfg.envelopeLimitMm.x} &times; ${cfg.envelopeLimitMm.y} &times; ${cfg.envelopeLimitMm.z} mm max,
-          ${cfg.minAxisMm} mm minimum per axis, quantity 1&ndash;${cfg.maxQuantity}.
-          Requires a watertight, outward-oriented mesh (<code>volumeReliable = true</code>).
-        </p>
-        <div class="table-wrap" role="region" tabindex="0" aria-label="Synthetic material rate table">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Material (Synthetic)</th>
-                <th scope="col">Setup</th>
-                <th scope="col">True Volume</th>
-                <th scope="col">Z Height</th>
-                <th scope="col">Overhang</th>
-                <th scope="col">Base Lead</th>
-              </tr>
-            </thead>
-            <tbody id="materials-list"></tbody>
-          </table>
+    <main id="main-content" class="container page-stack">
+      <div id="workspace" class="workspace-grid">
+        <section class="card" aria-labelledby="envelope-heading">
+          <div class="section-head">
+            <div>
+              <h2 id="envelope-heading">Synthetic build envelope &amp; rates</h2>
+              <p class="section-caption">Deterministic pricing model based on true mesh volume, Z height, and overhang.</p>
+            </div>
+          </div>
+
+          <p id="envelope-summary" class="summary-copy">
+            Synthetic envelope: ${cfg.envelopeLimitMm.x} &times; ${cfg.envelopeLimitMm.y} &times; ${cfg.envelopeLimitMm.z} mm max,
+            ${cfg.minAxisMm} mm minimum per axis, quantity 1&ndash;${cfg.maxQuantity}.
+            Requires a watertight, outward-oriented mesh (<code>volumeReliable = true</code>).
+          </p>
+
+          <div class="table-wrap" role="region" tabindex="0" aria-label="Synthetic material rate table">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Material (synthetic)</th>
+                  <th scope="col" class="num-col">Setup</th>
+                  <th scope="col" class="num-col">True volume</th>
+                  <th scope="col" class="num-col">Z height</th>
+                  <th scope="col" class="num-col">Overhang</th>
+                  <th scope="col" class="num-col">Base lead</th>
+                </tr>
+              </thead>
+              <tbody id="materials-list"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="calculator-heading">
+          <div class="section-head">
+            <div>
+              <h2 id="calculator-heading">True-volume &amp; orientation calculator</h2>
+              <p class="section-caption">Runs directly in your browser without any AI provider key.</p>
+            </div>
+          </div>
+
+          <form id="quote-form" class="quote-form" novalidate>
+            <div class="field-row">
+              <label for="dim-x" class="field-label">
+                <span>Oriented X (mm)</span>
+                <input id="dim-x" name="sizeXmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+              </label>
+              <label for="dim-y" class="field-label">
+                <span>Oriented Y (mm)</span>
+                <input id="dim-y" name="sizeYmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+              </label>
+              <label for="dim-z" class="field-label">
+                <span>Build height Z (mm)</span>
+                <input id="dim-z" name="sizeZmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+              </label>
+            </div>
+            <div class="field-row">
+              <label for="volume-cm3" class="field-label">
+                <span>True mesh volume (cm&sup3;)</span>
+                <input id="volume-cm3" name="volumeCm3" type="number" step="0.001" min="0" max="100000" value="8" required>
+              </label>
+              <label for="overhang-mm2" class="field-label">
+                <span>Overhang excl. base (mm&sup2;)</span>
+                <input id="overhang-mm2" name="overhangAreaMm2" type="number" step="0.001" min="0" max="50000000" value="0" required>
+              </label>
+              <label for="orientation-select" class="field-label">
+                <span>Build orientation</span>
+                <select id="orientation-select" name="orientationId"></select>
+              </label>
+            </div>
+            <div class="field-row">
+              <label for="material-select" class="field-label">
+                <span>Synthetic material</span>
+                <select id="material-select" name="materialId"></select>
+              </label>
+              <label for="quantity-input" class="field-label">
+                <span>Quantity</span>
+                <input id="quantity-input" name="quantity" type="number" step="1" min="1" max="100" value="1" required>
+              </label>
+              <label class="checkbox-label" for="volume-reliable">
+                <input id="volume-reliable" name="volumeReliable" type="checkbox" checked>
+                <span>Watertight mesh (reliable volume)</span>
+              </label>
+            </div>
+            <div class="form-actions">
+              <button id="evaluate-btn" type="submit" class="btn-primary">Evaluate printability &amp; quote</button>
+            </div>
+            <p id="quote-error" class="error-banner" role="alert" hidden></p>
+          </form>
+
+          <div id="quote-result" class="result-panel" aria-live="polite">
+            <h3 class="sub-heading">Evaluation output</h3>
+            <dl class="metric-table">
+              <div class="metric-row">
+                <dt>Status &amp; envelope fit</dt>
+                <dd>
+                  <div id="result-status" class="metric-primary">—</div>
+                  <div id="result-dimensions" class="metric-detail tabular">—</div>
+                  <div id="result-clearance" class="metric-detail tabular">—</div>
+                  <small id="note-envelope" class="not-measured">—</small>
+                </dd>
+              </div>
+
+              <div class="metric-row">
+                <dt>Volume &amp; orientation</dt>
+                <dd>
+                  <div id="result-orientation" class="metric-primary">—</div>
+                  <div id="result-true-volume" class="metric-detail tabular">—</div>
+                  <div id="result-overhang" class="metric-detail tabular">—</div>
+                  <small id="note-volume-orient" class="not-measured">—</small>
+                </dd>
+              </div>
+
+              <div class="metric-row">
+                <dt>Synthetic quote</dt>
+                <dd>
+                  <div id="result-quote" class="metric-primary tabular">—</div>
+                  <div id="result-breakdown" class="metric-detail tabular">—</div>
+                  <div id="result-rule-check" class="metric-detail">—</div>
+                  <div id="result-label" class="metric-badge-line">—</div>
+                  <small id="note-quote" class="not-measured">—</small>
+                </dd>
+              </div>
+            </dl>
+            <ul id="result-issues" class="issues-list"></ul>
+          </div>
+        </section>
+      </div>
+
+      <section class="card" aria-labelledby="rules-heading">
+        <div class="section-head">
+          <div>
+            <h2 id="rules-heading">Sourced open-access DfAM rules</h2>
+            <p class="section-caption">
+              Loaded dynamically from <code>workshop-config.json</code> and <code>data/dfam-design-rules.json</code> with evidence type, scope, condition, and DOI links. Entries marked <code>Not retrieved</code> carry no numeric limit.
+            </p>
+          </div>
         </div>
-      </section>
-
-      <section class="card" aria-labelledby="calculator-heading">
-        <h2 id="calculator-heading">True-Volume &amp; Orientation Quote Calculator</h2>
-        <p>Works directly in the browser without any AI provider key.</p>
-        <form id="quote-form" novalidate>
-          <div class="field-row">
-            <label for="dim-x">Oriented X (mm)
-              <input id="dim-x" name="sizeXmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
-            </label>
-            <label for="dim-y">Oriented Y (mm)
-              <input id="dim-y" name="sizeYmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
-            </label>
-            <label for="dim-z">Build Height Z (mm)
-              <input id="dim-z" name="sizeZmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
-            </label>
-          </div>
-          <div class="field-row">
-            <label for="volume-cm3">True Mesh Volume (cm&sup3;)
-              <input id="volume-cm3" name="volumeCm3" type="number" step="0.001" min="0" max="100000" value="8" required>
-            </label>
-            <label for="overhang-mm2">Overhang Excl. Base (mm&sup2;)
-              <input id="overhang-mm2" name="overhangAreaMm2" type="number" step="0.001" min="0" max="50000000" value="0" required>
-            </label>
-            <label for="orientation-select">Build Orientation
-              <select id="orientation-select" name="orientationId"></select>
-            </label>
-          </div>
-          <div class="field-row">
-            <label for="material-select">Synthetic Material
-              <select id="material-select" name="materialId"></select>
-            </label>
-            <label for="quantity-input">Quantity
-              <input id="quantity-input" name="quantity" type="number" step="1" min="1" max="100" value="1" required>
-            </label>
-            <label class="checkbox-label" for="volume-reliable">
-              <input id="volume-reliable" name="volumeReliable" type="checkbox" checked>
-              <span>Mesh volume reliable (watertight)</span>
-            </label>
-          </div>
-          <button id="evaluate-btn" type="submit">Evaluate Printability &amp; Synthetic Quote</button>
-          <p id="quote-error" class="error-banner" role="alert" hidden></p>
-        </form>
-
-        <div id="quote-result" class="result-panel" aria-live="polite">
-          <h3>Evaluation Output</h3>
-          <dl class="kv-list">
-            <dt>Status &amp; Envelope Fit</dt>
-            <dd>
-              <div id="result-status">—</div>
-              <div id="result-dimensions">—</div>
-              <div id="result-clearance">—</div>
-              <small id="note-envelope" class="not-measured">—</small>
-            </dd>
-
-            <dt>True Volume &amp; Orientation</dt>
-            <dd>
-              <div id="result-orientation">—</div>
-              <div id="result-true-volume">—</div>
-              <div id="result-overhang">—</div>
-              <small id="note-volume-orient" class="not-measured">—</small>
-            </dd>
-
-            <dt>Synthetic Quote</dt>
-            <dd>
-              <div id="result-quote">—</div>
-              <div id="result-breakdown">—</div>
-              <div id="result-rule-check">—</div>
-              <div id="result-label">—</div>
-              <small id="note-quote" class="not-measured">—</small>
-            </dd>
-          </dl>
-          <ul id="result-issues" class="issues-list"></ul>
-        </div>
-      </section>
-
-      <section class="card full-span" aria-labelledby="rules-heading">
-        <h2 id="rules-heading">Sourced Open-Access DfAM Design Rules (Loaded from JSON)</h2>
-        <p class="not-measured">Rules are loaded dynamically from <code>workshop-config.json</code> and <code>data/dfam-design-rules.json</code> with evidence type, scope, condition, and DOI links. Entries marked <code>Not retrieved</code> carry no numeric limit.</p>
         <div class="table-wrap" role="region" tabindex="0" aria-label="Sourced DfAM design rules">
-          <table class="data-table">
+          <table class="data-table rules-table">
             <thead>
               <tr>
                 <th scope="col">Rule ID</th>
                 <th scope="col">Feature</th>
-                <th scope="col">Process &amp; Material</th>
+                <th scope="col">Process &amp; material</th>
                 <th scope="col">Threshold</th>
-                <th scope="col">Evidence &amp; Scope</th>
+                <th scope="col">Evidence &amp; scope</th>
                 <th scope="col">Condition</th>
-                <th scope="col">Source Match</th>
+                <th scope="col">Source match</th>
                 <th scope="col">Source (DOI)</th>
               </tr>
             </thead>
@@ -236,65 +331,149 @@ function renderIndexHtml(cfg) {
           </table>
         </div>
       </section>
+
+      <section id="assistant" class="card assistant" aria-labelledby="assistant-heading">
+        <div class="assistant-header">
+          <div>
+            <h2 id="assistant-heading">Ask ${escapeHtml(cfg.siteTitle)}</h2>
+            <p class="section-caption">
+              Query synthetic envelope limits, material rates, sourced open-access DfAM rules, or deterministic demo quotes.
+            </p>
+          </div>
+          <div class="assistant-peer-pills" aria-label="Origin role">
+            <span class="peer-pill">
+              <span class="peer-dot" data-state="online" aria-hidden="true"></span>
+              <span>Peer workshop origin</span>
+            </span>
+          </div>
+        </div>
+
+        <p class="assistant-note">
+          Your messages and this page's data go only to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens. Without an API key, use the deterministic calculator above directly — no scripted or fake agent replies are used.
+        </p>
+
+        <div class="prompt-suggestions" role="group" aria-label="Suggested prompts">
+          <span class="prompt-suggestions-label">Try asking</span>
+          <div class="prompt-chips">
+            <button type="button" class="prompt-chip" data-prompt="What build envelope limits and synthetic materials are available here?">Envelope &amp; synthetic materials</button>
+            <button type="button" class="prompt-chip" data-prompt="Which sourced DfAM rules apply to this workshop?">Which DfAM rules apply?</button>
+            <button type="button" class="prompt-chip" data-prompt="Evaluate a 40 x 30 x 20 mm watertight part with 24 cm3 true volume, 0 mm2 overhang, in +Z_UP orientation.">Evaluate a 40 &times; 30 &times; 20 mm part</button>
+          </div>
+        </div>
+
+        <p id="assistant-status" class="status-caption" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
     </main>
 
-    <section id="assistant" class="assistant container" aria-labelledby="assistant-heading">
-      <h2 id="assistant-heading">Ask ${escapeHtml(cfg.siteTitle)}</h2>
-      <p>Ask about synthetic envelope limits, synthetic material rates, sourced open-access DfAM rules, or deterministic true-volume and orientation demo quotes.</p>
-      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens. Without an API key, use the deterministic calculator above directly — no scripted or fake agent replies are used.</p>
-      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-      <div id="agent-app">
-        <div data-ns-slot="header"></div>
-        <div class="assistant-panels">
-          <div data-ns-slot="chat"></div>
-          <div data-ns-slot="agents"></div>
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p class="footer-honesty">
+          <strong>Synthetic demo notice:</strong> This workshop is a static Open Agentic Web peer origin using deterministic synthetic rates — not a real commercial additive facility. No real machine or laser parameters are used.
+        </p>
+        <div class="footer-links">
+          <span>MIT License</span>
+          <a href="#how-it-works">How it works</a>
+          <a href="https://github.com/cognizant-ai-labs/agentic-web" target="_blank" rel="noopener noreferrer">Open Agentic Web spec</a>
         </div>
-        <div data-ns-slot="settings"></div>
       </div>
-    </section>
+    </footer>
   </body>
 </html>
 `;
 }
 
-function renderStylesCss(cfg) {
-  return `:root {
-  color-scheme: light;
-  --bg: #f4f7f8;
-  --surface: #ffffff;
-  --fg: #142228;
-  --muted: #4b5d66;
-  --border: #cbd5db;
-  --accent: ${cfg.themePrimary};
-  --accent-dark: ${cfg.themePrimary};
-  --error-bg: #fef2f2;
-  --error-fg: #991b1b;
+function darkAccentFor(themePrimary) {
+  const hex = String(themePrimary || "").toLowerCase();
+  if (hex === "#9a3412") return { main: "#fb923c", hover: "#fdba74", tint: "rgba(251, 146, 60, 0.16)" };
+  if (hex === "#0f766e" || hex === "#0f6b63") return { main: "#2dd4bf", hover: "#5eead4", tint: "rgba(45, 212, 191, 0.14)" };
+  return { main: "#6cb4ff", hover: "#8fc7ff", tint: "rgba(108, 180, 255, 0.14)" };
 }
 
-* { box-sizing: border-box; }
+function renderStylesCss(cfg) {
+  const darkAccent = cfg.themePrimaryDark
+    ? { main: cfg.themePrimaryDark, hover: cfg.themePrimaryDark, tint: "rgba(255, 255, 255, 0.12)" }
+    : darkAccentFor(cfg.themePrimary);
+  return `/*
+ * ${cfg.siteTitle} — Product Stylesheet
+ * Single distinguishing site accent: ${cfg.themePrimary} (light) / ${darkAccent.main} (dark)
+ */
+
+:root {
+  --site-accent: ${cfg.themePrimary};
+  --site-accent-hover: ${cfg.themePrimary};
+  --site-accent-tint: rgba(29, 29, 31, 0.06);
+  --site-accent-solid: ${cfg.themePrimary};
+  --site-accent-on-solid: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --site-accent: ${darkAccent.main};
+    --site-accent-hover: ${darkAccent.hover};
+    --site-accent-tint: ${darkAccent.tint};
+    --site-accent-solid: ${darkAccent.main};
+    --site-accent-on-solid: #0b0c0e;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
 
 body {
   margin: 0;
-  font: 16px/1.5 system-ui, -apple-system, sans-serif;
-  color: var(--fg);
-  background: var(--bg);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  color: var(--color-ink);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
 }
 
 .skip-link {
   position: absolute;
   left: -9999px;
   top: 0;
-  background: var(--accent);
-  color: #ffffff;
-  padding: 10px 14px;
+  background: var(--site-accent-solid);
+  color: var(--site-accent-on-solid);
+  padding: var(--space-3) var(--space-4);
   z-index: 1000;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-weight: 600;
+  text-decoration: none;
 }
 
 .skip-link:focus {
-  left: 12px;
-  top: 12px;
+  left: var(--space-3);
+  top: var(--space-3);
+}
+
+a {
+  color: var(--site-accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 a:focus-visible,
@@ -302,290 +481,699 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
+summary:focus-visible,
 [tabindex]:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--site-accent);
   outline-offset: 2px;
 }
 
+code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--color-surface-muted);
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+}
+
 .container {
-  max-width: 1180px;
+  max-width: var(--container-max);
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 var(--gutter);
 }
 
 .site-header {
-  background: ${cfg.headerBg};
-  color: #ffffff;
-  padding: 28px 0 24px;
-  margin-bottom: 24px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding: var(--space-4) 0 var(--space-8);
 }
 
-.site-header h1 {
-  margin: 4px 0 12px;
-  font-size: 1.85rem;
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+  flex-wrap: wrap;
 }
 
-.eyebrow {
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.brand-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--site-accent-solid);
+  flex: 0 0 auto;
+}
+
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.brand-name {
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+
+.brand-identity {
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+.header-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.demo-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  color: var(--color-ink-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-wide);
+}
+
+.top-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.top-nav a {
+  color: var(--color-ink-secondary);
+  font-weight: 500;
+}
+
+.top-nav a:hover {
+  color: var(--site-accent);
+  text-decoration: none;
+}
+
+.hero {
+  max-width: 780px;
+  padding: var(--space-8) 0 var(--space-6);
+}
+
+.hero-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-2xl);
+  font-weight: 650;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-ink);
+}
+
+.hero-subtitle {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-secondary);
+  max-width: 68ch;
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.flow-steps {
+  list-style: none;
   margin: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: 0.78rem;
-  color: ${cfg.eyebrowColor};
+  padding: var(--space-5) 0 0;
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.flow-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.step-num {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--site-accent);
+  padding-top: 2px;
+  flex: 0 0 auto;
+}
+
+.flow-step strong {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink);
+  margin-bottom: 2px;
+}
+
+.flow-step span:last-child {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+  line-height: var(--leading-snug);
+}
+
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-12);
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1.15fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-xs);
+  min-width: 0;
+}
+
+.card p,
+.card dd {
+  overflow-wrap: break-word;
+}
+
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.card h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: var(--leading-snug);
+  color: var(--color-ink);
+}
+
+.section-caption {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.summary-copy {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-ink-secondary);
+}
+
+.sub-heading {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+button,
+.btn-secondary {
+  font-family: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.2;
+}
+
+.btn-primary,
+button.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--site-accent-solid);
+  color: var(--site-accent-on-solid);
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity var(--transition-fast);
+}
+
+.btn-primary:hover {
+  opacity: 0.9;
+}
+
+.btn-secondary,
+button.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.btn-secondary:hover {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-ink-muted);
+  text-decoration: none;
+}
+
+.quote-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-ink-secondary);
+  min-width: 0;
+}
+
+.checkbox-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: 9px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-ink-secondary);
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  accent-color: var(--site-accent-solid);
+}
+
+input[type="text"],
+input[type="number"],
+select {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.status-caption {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+.error-banner {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-bg);
+  color: var(--color-error-ink);
+  border: 1px solid var(--color-error-border);
+  font-size: var(--text-sm);
+}
+
+.result-panel {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.metric-table {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.metric-row {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.metric-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.metric-row dt {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  padding-top: 2px;
+}
+
+.metric-row dd {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.metric-primary {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.metric-detail {
+  font-size: var(--text-xs);
+  color: var(--color-ink-secondary);
+  line-height: var(--leading-snug);
+}
+
+.metric-badge-line {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--site-accent);
   font-weight: 600;
 }
 
-.notice {
-  margin: 0;
-  padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 8px;
-  font-size: 0.94rem;
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
-.layout-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-  gap: 20px;
+.not-measured {
+  display: block;
+  margin-top: 3px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
 }
 
-.full-span {
-  grid-column: 1 / -1;
+.issues-list {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-5);
+  color: var(--color-error-ink);
+  font-size: var(--text-xs);
 }
 
 .table-wrap {
   overflow-x: auto;
   max-width: 100%;
-}
-
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.card h2 {
-  margin-top: 0;
-  font-size: 1.2rem;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.86rem;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .data-table th,
 .data-table td {
   text-align: left;
-  padding: 8px 6px;
-  border-bottom: 1px solid var(--border);
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  vertical-align: top;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
-.field-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  margin-bottom: 12px;
-  align-items: end;
+.data-table th {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  background: var(--color-surface-subtle);
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
-label {
+.data-table th.num-col,
+.data-table td.num-cell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.rules-table td {
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.rules-table td:first-child {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  color: var(--color-ink);
+}
+
+.rules-table td:nth-child(2) { min-width: 155px; }
+.rules-table td:nth-child(3) { min-width: 165px; }
+.rules-table td:nth-child(4) { white-space: nowrap; }
+.rules-table td:nth-child(5) { min-width: 135px; }
+.rules-table td:nth-child(6) { min-width: 260px; overflow-wrap: break-word; }
+.rules-table td:nth-child(7) { white-space: nowrap; }
+
+.rules-table td:last-child {
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  min-width: 175px;
+}
+
+.assistant {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 0.88rem;
-  font-weight: 600;
+  gap: var(--space-4);
 }
 
-.checkbox-label {
-  flex-direction: row;
+.assistant-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.assistant-peer-pills {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  padding-bottom: 8px;
+  gap: var(--space-2);
+  flex-wrap: wrap;
 }
 
-.checkbox-label input[type="checkbox"] {
-  width: auto;
+.peer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-subtle);
+  font-size: var(--text-xs);
+  color: var(--color-ink-secondary);
 }
 
-input,
-select,
-button {
-  font: inherit;
+.peer-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-dot-pending);
+  flex: 0 0 auto;
 }
 
-input,
-select {
-  width: 100%;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #ffffff;
-  color: var(--fg);
-}
-
-button {
-  padding: 10px 16px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--accent);
-  color: #ffffff;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-button:hover {
-  filter: brightness(0.92);
-}
-
-.error-banner {
-  margin: 12px 0 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--error-bg);
-  color: var(--error-fg);
-  border: 1px solid #fecaca;
-}
-
-.result-panel {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-
-.result-panel h3 {
-  margin: 0 0 10px;
-  font-size: 1.05rem;
-}
-
-.kv-list {
-  display: grid;
-  grid-template-columns: 185px 1fr;
-  gap: 12px;
-  margin: 0;
-}
-
-.kv-list dt {
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.kv-list dd {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.not-measured {
-  display: block;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 0.82rem;
-  line-height: 1.35;
-}
-
-.issues-list {
-  margin: 10px 0 0;
-  padding-left: 20px;
-  color: var(--error-fg);
+.peer-dot[data-state="online"] {
+  background: var(--color-dot-ok);
 }
 
 .assistant-note {
-  color: var(--muted);
-  font-size: 0.92rem;
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  max-width: 78ch;
 }
 
-@media (max-width: 900px) {
-  .layout-grid {
-    grid-template-columns: 1fr;
-  }
-  .kv-list {
-    grid-template-columns: 1fr;
-  }
+.prompt-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-@media (max-width: 480px) {
-  .container {
-    padding: 0 12px;
-  }
-  .site-header h1 {
-    font-size: 1.45rem;
-  }
-  .card {
-    padding: 14px;
-  }
-  .field-row {
-    grid-template-columns: 1fr;
-  }
+.prompt-suggestions-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-ink-muted);
 }
 
-/* Assistant layout. Append to the site's stylesheet and set the colors to the site's palette. */
-.assistant { margin-top: 48px; margin-bottom: 48px; }
+.prompt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.prompt-chip {
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+}
+
+.prompt-chip:hover {
+  border-color: var(--site-accent);
+  background: var(--site-accent-tint);
+  color: var(--site-accent);
+}
 
 #agent-app {
-  --ns-font: system-ui, sans-serif;
-  --ns-bg: #ffffff;
-  --ns-fg: #142228;
-  --ns-primary: ${cfg.themePrimary};
-  --ns-accent: ${cfg.themePrimary};
-  --ns-border: #cbd5db;
-  --ns-panelbg: #ffffff;
-  --ns-msgbg: #f1f5f9;
-  --ns-muted: #4b5d66;
+  --ns-font: var(--font-sans);
+  --ns-bg: var(--color-surface);
+  --ns-fg: var(--color-ink);
+  --ns-primary: var(--site-accent-solid);
+  --ns-accent: var(--site-accent-solid);
+  --ns-user-bg: var(--site-accent-solid);
+  --ns-user-fg: var(--site-accent-on-solid);
+  --ns-border: var(--color-border);
+  --ns-panelbg: var(--color-surface-subtle);
+  --ns-msgbg: var(--color-surface-muted);
+  --ns-muted: var(--color-ink-muted);
+  --ns-radius: 10px;
 }
 
 .assistant-panels {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
-  gap: 16px;
-  margin-top: 16px;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
 }
 
-#agent-app.ns-composed-app [data-ns-slot="chat"] { height: 720px; }
-#agent-app .ns-chat { background: var(--ns-bg); }
-
-#agent-app input[type="checkbox"],
-#agent-app input[type="radio"] { width: auto; }
-#agent-app .ns-header { flex-wrap: wrap; }
-#agent-app .ns-settings-body label { margin: 4px 0; font-weight: 400; }
+#agent-app.ns-composed-app [data-ns-slot="chat"] { height: 600px; }
+#agent-app .ns-header { flex-wrap: wrap; border-bottom: 1px solid var(--color-border-subtle); padding: 0 0 var(--space-3); }
+#agent-app .ns-chat { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+#agent-app .ns-msgs { padding: var(--space-4); gap: var(--space-3); }
+#agent-app .ns-msg { overflow-wrap: break-word; font-size: var(--text-sm); }
+#agent-app .ns-msg.bot { background: var(--color-surface-muted); color: var(--color-ink); }
+#agent-app .ns-inputbar { background: var(--color-surface-subtle); border-top: 1px solid var(--color-border-subtle); padding: var(--space-3); }
+#agent-app .ns-inputbar input { background: var(--color-surface); color: var(--color-ink); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+#agent-app .ns-inputbar button { background: var(--site-accent-solid); color: var(--site-accent-on-solid); border-radius: var(--radius-sm); }
+#agent-app .ns-agents, #agent-app .ns-graph, #agent-app .ns-log { background: var(--color-surface-subtle); border-color: var(--color-border-subtle); color: var(--color-ink); }
+#agent-app .ns-anode, #agent-app .ns-tbox, #agent-app .ns-widget, #agent-app .ns-w-choice, #agent-app .ns-modal-card, #agent-app .ns-row { background: var(--color-surface); color: var(--color-ink); border-color: var(--color-border); }
+#agent-app .ns-row pre, #agent-app .ns-modal-card pre { background: var(--color-surface-muted); color: var(--color-ink); border-color: var(--color-border-subtle); }
+#agent-app .ns-settings { margin-top: var(--space-3); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-surface-subtle); }
+#agent-app .ns-settings-body label { margin: 4px 0; font-weight: 400; color: var(--color-ink-secondary); }
+#agent-app .ns-settings-body input, #agent-app .ns-settings-body select { background: var(--color-surface); color: var(--color-ink); border-color: var(--color-border); }
+#agent-app .ns-settings-body button { background: var(--site-accent-solid); color: var(--site-accent-on-solid); }
+#agent-app .ns-settings-body button.ghost { background: transparent; color: var(--color-ink-secondary); border: 1px solid var(--color-border); }
+#agent-app .ns-settings summary { color: var(--color-ink-secondary); font-weight: 500; }
+#agent-app .ns-key-help { background: var(--color-surface); border-color: var(--color-border); color: var(--color-ink-secondary); }
+#agent-app .ns-key-help a, #agent-app .ns-key-providers a, #agent-app .ns-key-providers button { color: var(--site-accent); background: var(--color-surface-subtle); border-color: var(--color-border); }
+#agent-app .ns-consent { background: var(--color-warn-bg); color: var(--color-ink); border: 1px solid var(--color-warn-border); border-left: 4px solid var(--color-warn-ink); border-radius: var(--radius-md); padding: var(--space-4); max-width: 100%; box-shadow: var(--shadow-sm); }
+#agent-app .ns-consent-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+#agent-app .ns-consent-actions button { padding: 10px 18px; font-size: var(--text-sm); font-weight: 600; border-radius: var(--radius-sm); white-space: nowrap; background: var(--site-accent-solid); color: var(--site-accent-on-solid); }
+#agent-app .ns-consent-actions button.ghost { background: var(--color-surface); color: var(--color-ink); border: 1px solid var(--color-border); }
+#agent-app .ns-msgs:has(.ns-consent-actions) > .ns-turn-status { display: none; }
+#agent-app input[type="checkbox"], #agent-app input[type="radio"] { width: auto; }
 #agent-app .ns-w-label { font-family: inherit; }
 #agent-app .ns-widget label { margin: 0; }
-#agent-app .ns-w-radio label,
-#agent-app .ns-w-multi label,
-#agent-app .ns-w-toggle { font-weight: 400; }
+#agent-app .ns-w-radio label, #agent-app .ns-w-multi label, #agent-app .ns-w-toggle { font-weight: 400; }
 #agent-app .ns-w-toggle { font-size: 13px; }
 #agent-app button { margin: 0; }
-#agent-app .ns-w-choice { color: var(--ns-fg); }
-#agent-app .ns-devtoggle:not(.on):hover,
-#agent-app .ns-modal-close:hover { background: transparent; }
-#agent-app .ns-w-choice:disabled:hover { background: #fafbfc; }
-#agent-app .ns-consent { background: #fffbeb; }
-#agent-app .ns-msgs:has(.ns-consent-actions) > .ns-turn-status { display: none; }
-#agent-app .ns-msg { overflow-wrap: break-word; }
-#agent-app .ns-consent-actions { flex-wrap: wrap; }
-#agent-app .ns-consent-actions button { white-space: nowrap; }
+#agent-app .ns-devtoggle:not(.on):hover, #agent-app .ns-modal-close:hover { background: transparent; }
 
-body > dialog h2 { margin: 0 0 12px; font: 700 1.25em system-ui, sans-serif; }
-body > dialog button { margin-right: 8px; }
-.assistant-review { max-width: 640px; width: 85%; max-height: 85vh; overflow: auto; border: 1px solid #888; border-radius: 12px; padding: 24px; font: 16px system-ui, sans-serif; }
-.assistant-review dl { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: 4px 16px; margin: 12px 0; }
-.assistant-review dt { font-weight: 600; }
+body > dialog h2 { margin: 0 0 var(--space-3); font: 600 var(--text-lg) var(--font-sans); }
+body > dialog button { margin-right: var(--space-2); }
+.assistant-review { max-width: 640px; width: 90%; max-height: 85vh; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-6); background: var(--color-surface); color: var(--color-ink); font-family: var(--font-sans); box-shadow: var(--shadow-md); }
+.assistant-review dl { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: 6px 16px; margin: var(--space-4) 0; }
+.assistant-review dt { font-weight: 600; color: var(--color-ink-muted); }
 .assistant-review dd { margin: 0; overflow-wrap: anywhere; }
-.assistant-review details { margin: 12px 0; }
+.assistant-review details { margin: var(--space-3) 0; }
 .assistant-review pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.assistant-review .assistant-decline { background: transparent; color: inherit; border: 1px solid currentColor; }
+.assistant-review .assistant-decline { background: transparent; color: var(--color-ink); border: 1px solid var(--color-border); }
 
-@media (max-width: 760px) {
+.site-footer { border-top: 1px solid var(--color-border-subtle); background: var(--color-surface); padding: var(--space-6) 0; }
+.footer-inner { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-6); flex-wrap: wrap; }
+.footer-honesty { margin: 0; max-width: 68ch; font-size: var(--text-xs); color: var(--color-ink-muted); line-height: var(--leading-normal); }
+.footer-honesty strong { color: var(--color-ink-secondary); }
+.footer-links { display: flex; align-items: center; gap: var(--space-4); font-size: var(--text-xs); color: var(--color-ink-muted); flex-wrap: wrap; }
+.footer-links a { color: var(--color-ink-secondary); }
+
+@media (max-width: 1024px) {
+  .workspace-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 768px) {
+  .flow-steps { grid-template-columns: 1fr; gap: var(--space-3); }
+  .field-row { grid-template-columns: 1fr; }
   .assistant-panels { grid-template-columns: 1fr; }
-  .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
-  .assistant-review dd { margin-bottom: 8px; }
+  #agent-app.ns-composed-app [data-ns-slot="chat"] { height: 540px; }
+  .metric-row { grid-template-columns: 1fr; gap: 4px; }
+  .assistant-review dl { grid-template-columns: 1fr; gap: 2px; }
+}
+
+@media (max-width: 480px) {
+  :root { --gutter: 14px; }
+  .site-header { padding: var(--space-3) 0 var(--space-6); }
+  .hero { padding: var(--space-5) 0 var(--space-4); }
+  .hero-actions { flex-direction: column; align-items: stretch; }
+  .hero-actions .btn-primary, .hero-actions .btn-secondary { width: 100%; }
+  .card { padding: var(--space-4); border-radius: var(--radius-md); }
 }
 `;
 }
@@ -634,14 +1222,19 @@ class WorkshopPage {
       const tdName = document.createElement("td");
       tdName.textContent = item.name;
       const tdSetup = document.createElement("td");
+      tdSetup.className = "num-cell";
       tdSetup.textContent = \`$\${(item.setupCents / 100).toFixed(2)}\`;
       const tdVol = document.createElement("td");
+      tdVol.className = "num-cell";
       tdVol.textContent = \`$\${(item.rateCentsPerCm3 / 100).toFixed(2)}/cm3\`;
       const tdHeight = document.createElement("td");
+      tdHeight.className = "num-cell";
       tdHeight.textContent = \`$\${(item.heightRateCentsPerMm / 100).toFixed(2)}/mm\`;
       const tdOverhang = document.createElement("td");
+      tdOverhang.className = "num-cell";
       tdOverhang.textContent = \`$\${(item.overhangRateCentsPerCm2 / 100).toFixed(2)}/cm2\`;
       const tdLead = document.createElement("td");
+      tdLead.className = "num-cell";
       tdLead.textContent = \`\${item.baseLeadDays}+ d\`;
       tr.append(tdName, tdSetup, tdVol, tdHeight, tdOverhang, tdLead);
       rows.push(tr);
@@ -662,6 +1255,15 @@ class WorkshopPage {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       this.handleFormSubmit();
+    });
+
+    const heroEvalBtn = document.getElementById("hero-evaluate-btn");
+    heroEvalBtn?.addEventListener("click", () => {
+      this.handleFormSubmit();
+      if (typeof document !== "undefined") {
+        const ws = document.getElementById("workspace");
+        ws?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }
     });
   }
 
@@ -983,11 +1585,37 @@ export class AssistantMount {
       if (!needsKey) {
         AssistantMount.greet();
       }
+      AssistantMount.wirePromptChips();
       return booted.engine;
     } catch (error) {
       status.textContent = "The assistant could not load. You can still use the page directly.";
       console.error("Assistant startup failed", error);
       return null;
+    }
+  }
+
+  static wirePromptChips() {
+    if (typeof document === "undefined") return;
+    const chips = document.querySelectorAll(".prompt-chip[data-prompt]");
+    for (const chip of chips) {
+      if (chip.dataset.bound === "true") continue;
+      chip.dataset.bound = "true";
+      chip.addEventListener("click", () => {
+        const promptText = chip.dataset.prompt || chip.textContent.trim();
+        const input = document.querySelector("#ns-input");
+        const sendBtn = document.querySelector("#ns-send");
+        if (!input) return;
+        input.value = promptText;
+        input.focus();
+        const eng = AssistantMount.engine;
+        const hasKey = Boolean(eng && (eng.mockLLM || (eng.byokKey && eng.byokKey !== "demo")));
+        if (hasKey && sendBtn && !sendBtn.disabled) {
+          sendBtn.click();
+        } else {
+          const settings = document.querySelector("#agent-app .ns-settings");
+          if (settings && "open" in settings) settings.open = true;
+        }
+      });
     }
   }
 
@@ -1659,11 +2287,13 @@ export async function generateWorkshopSite({ configPath, outDir, rulesPath = DEF
   const printWorkshopRoot = path.join(REPO_ROOT, "sites/print-workshop");
   const coreWorkshopRules = await readFile(path.join(printWorkshopRoot, "js/workshop-rules.js"), "utf8");
   const coreSiteActions = await readFile(path.join(printWorkshopRoot, "site-actions.js"), "utf8");
+  const sharedTokensCss = await readFile(path.join(REPO_ROOT, "sites/design-studio/tokens.css"), "utf8");
 
   await writeFile(path.join(absOut, "workshop-config.json"), JSON.stringify(cfg, null, 2) + "\n", "utf8");
   await writeFile(path.join(absOut, "data/dfam-design-rules.json"), rulesRaw, "utf8");
   await writeFile(path.join(absOut, "js/workshop-rules.js"), coreWorkshopRules, "utf8");
   await writeFile(path.join(absOut, "site-actions.js"), coreSiteActions, "utf8");
+  await writeFile(path.join(absOut, "tokens.css"), sharedTokensCss, "utf8");
   await writeFile(path.join(absOut, "index.html"), renderIndexHtml(cfg), "utf8");
   await writeFile(path.join(absOut, "styles.css"), renderStylesCss(cfg), "utf8");
   await writeFile(path.join(absOut, "script.js"), renderWorkshopScript(cfg), "utf8");

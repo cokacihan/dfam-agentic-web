@@ -40,14 +40,19 @@ class WorkshopPage {
       const tdName = document.createElement("td");
       tdName.textContent = item.name;
       const tdSetup = document.createElement("td");
+      tdSetup.className = "num-cell";
       tdSetup.textContent = `$${(item.setupCents / 100).toFixed(2)}`;
       const tdVol = document.createElement("td");
+      tdVol.className = "num-cell";
       tdVol.textContent = `$${(item.rateCentsPerCm3 / 100).toFixed(2)}/cm3`;
       const tdHeight = document.createElement("td");
+      tdHeight.className = "num-cell";
       tdHeight.textContent = `$${(item.heightRateCentsPerMm / 100).toFixed(2)}/mm`;
       const tdOverhang = document.createElement("td");
+      tdOverhang.className = "num-cell";
       tdOverhang.textContent = `$${(item.overhangRateCentsPerCm2 / 100).toFixed(2)}/cm2`;
       const tdLead = document.createElement("td");
+      tdLead.className = "num-cell";
       tdLead.textContent = `${item.baseLeadDays}+ d`;
       tr.append(tdName, tdSetup, tdVol, tdHeight, tdOverhang, tdLead);
       rows.push(tr);
@@ -68,6 +73,15 @@ class WorkshopPage {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       this.handleFormSubmit();
+    });
+
+    const heroEvalBtn = document.getElementById("hero-evaluate-btn");
+    heroEvalBtn?.addEventListener("click", () => {
+      this.handleFormSubmit();
+      if (typeof document !== "undefined") {
+        const ws = document.getElementById("workspace");
+        ws?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }
     });
   }
 

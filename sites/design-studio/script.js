@@ -93,6 +93,24 @@ class DesignStudioPage {
       }
     });
 
+    const heroAnalyzeBtn = document.getElementById("hero-analyze-btn");
+    heroAnalyzeBtn?.addEventListener("click", async () => {
+      const sampleId = document.getElementById("sample-select").value;
+      const unit = document.getElementById("unit-select").value || this.selectedUnit;
+      const sliceVal = document.getElementById("slice-step-select")?.value;
+      const result = await this.selectSampleAsync(sampleId, {
+        unit,
+        nominalSliceStepMm: sliceVal ? Number(sliceVal) : this.selectedSliceStepMm,
+      });
+      if (!result.ok) {
+        this.showError(result.reason);
+      }
+      if (typeof document !== "undefined") {
+        const ws = document.getElementById("workspace");
+        ws?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }
+    });
+
     unitSelect.addEventListener("change", async () => {
       const result = await this.setInspectionOptionsAsync({ unit: unitSelect.value });
       if (!result.ok) {
@@ -339,8 +357,8 @@ class DesignStudioPage {
   getState() {
     const linkEl = document.getElementById("workshop-link");
     const precisionLinkEl = document.getElementById("precision-workshop-link");
-    const primaryHref = linkEl?.getAttribute("href") || "http://localhost:8081/";
-    const precisionHref = precisionLinkEl?.getAttribute("href") || "http://[::1]:8083/";
+    const primaryHref = linkEl?.getAttribute("href") || "";
+    const precisionHref = precisionLinkEl?.getAttribute("href") || "";
     const partnerWorkshops = [
       {
         id: "print-workshop",
@@ -673,14 +691,19 @@ class DesignStudioPage {
       const tdSize = document.createElement("td");
       tdSize.textContent = `${orient.orientedSizeMm.x} x ${orient.orientedSizeMm.y} x ${orient.orientedSizeMm.z}`;
       const tdHeight = document.createElement("td");
+      tdHeight.className = "num-cell";
       tdHeight.textContent = String(orient.buildHeightMm);
       const tdLayers = document.createElement("td");
+      tdLayers.className = "num-cell";
       tdLayers.textContent = String(orient.layerCount);
       const tdBase = document.createElement("td");
+      tdBase.className = "num-cell";
       tdBase.textContent = String(orient.baseContactAreaMm2);
       const tdOverhang = document.createElement("td");
+      tdOverhang.className = "num-cell";
       tdOverhang.textContent = String(orient.overhangAreaMm2);
       const tdSupport = document.createElement("td");
+      tdSupport.className = "num-cell";
       tdSupport.textContent = String(orient.supportVolumeCm3);
       const tdStatus = document.createElement("td");
       const badges = [];

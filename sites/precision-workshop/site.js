@@ -27,11 +27,37 @@ export class AssistantMount {
       if (!needsKey) {
         AssistantMount.greet();
       }
+      AssistantMount.wirePromptChips();
       return booted.engine;
     } catch (error) {
       status.textContent = "The assistant could not load. You can still use the page directly.";
       console.error("Assistant startup failed", error);
       return null;
+    }
+  }
+
+  static wirePromptChips() {
+    if (typeof document === "undefined") return;
+    const chips = document.querySelectorAll(".prompt-chip[data-prompt]");
+    for (const chip of chips) {
+      if (chip.dataset.bound === "true") continue;
+      chip.dataset.bound = "true";
+      chip.addEventListener("click", () => {
+        const promptText = chip.dataset.prompt || chip.textContent.trim();
+        const input = document.querySelector("#ns-input");
+        const sendBtn = document.querySelector("#ns-send");
+        if (!input) return;
+        input.value = promptText;
+        input.focus();
+        const eng = AssistantMount.engine;
+        const hasKey = Boolean(eng && (eng.mockLLM || (eng.byokKey && eng.byokKey !== "demo")));
+        if (hasKey && sendBtn && !sendBtn.disabled) {
+          sendBtn.click();
+        } else {
+          const settings = document.querySelector("#agent-app .ns-settings");
+          if (settings && "open" in settings) settings.open = true;
+        }
+      });
     }
   }
 
