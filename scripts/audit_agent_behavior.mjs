@@ -107,6 +107,10 @@ export function computeBackoffDelayMs(
  */
 export function formatAuditSummary(report) {
   const total = report.totalQuestions ?? report.questionCount ?? 0;
+  const truncated = report.truncatedCount ?? 0;
+  if (truncated > 0) {
+    return `Audit (${report.mode}): ${report.passedCount} pass, ${report.failedCount} fail, ${truncated} truncated, ${report.infraErrorCount ?? 0} infra-error of ${total}`;
+  }
   return `Audit (${report.mode}): ${report.passedCount} pass, ${report.failedCount} fail, ${report.infraErrorCount ?? 0} infra-error of ${total}`;
 }
 
@@ -154,6 +158,8 @@ export function createResilientLlmFetch({
   random = Math.random,
   now = () => Date.now(),
   abortSignal = null,
+  includeUsage = true,
+  maxTokens = null,
   secretToRedact = "",
   onRetry = null,
 } = {}) {
@@ -204,13 +210,41 @@ export function createResilientLlmFetch({
     }
 
     const attemptsLimit = Math.max(1, Math.floor(maxAttempts));
+    let requestInit = init;
+    if (init && typeof init.body === "string") {
+      try {
+        const parsedBody = JSON.parse(init.body);
+        if (parsedBody && typeof parsedBody === "object") {
+          let mutated = false;
+          if (includeUsage && parsedBody.stream === true && !parsedBody.stream_options) {
+            parsedBody.stream_options = { include_usage: true };
+            mutated = true;
+          }
+          if (
+            Number.isInteger(maxTokens)
+            && maxTokens > 0
+            && parsedBody.max_tokens === undefined
+            && parsedBody.max_completion_tokens === undefined
+          ) {
+            parsedBody.max_tokens = maxTokens;
+            mutated = true;
+          }
+          if (mutated) {
+            requestInit = { ...init, body: JSON.stringify(parsedBody) };
+          }
+        }
+      } catch {
+        // Leave non-JSON request bodies untouched.
+      }
+    }
+
     for (let attempt = 1; attempt <= attemptsLimit; attempt += 1) {
-      await waitForRateSlot(init?.signal);
+      await waitForRateSlot(requestInit?.signal);
       abortSignal?.throwIfAborted?.();
 
       let resp;
       try {
-        resp = await baseFetch(input, init);
+        resp = await baseFetch(input, requestInit);
       } catch (err) {
         if (abortSignal?.aborted || init?.signal?.aborted || err?.name === "AbortError") {
           throw err;
@@ -517,9 +551,66 @@ export function checkToolArgumentsGrounded({
   return mismatches;
 }
 
+const EXACT_ID_PATTERN = /^(?:DFAM-[A-Z0-9-]+|https?:\/\/\S+|10\.\d{4,9}\/\S+)$/i;
+
+/**
+ * Normalize text for tolerant natural-language phrase matching (case, spaces, hyphens, underscores).
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function normalizeMatchText(text) {
+  return String(text || "").toLowerCase().replace(/[\s_-]+/g, " ").trim();
+}
+
+/**
+ * Check whether a claim equals the ratio (a / b) or product (a * b) of two positive
+ * non-identity numbers present directly in executed tool outputs, within decimal rounding tolerance.
+ *
+ * @param {{raw: string, value: number}} claim
+ * @param {Iterable<number>} toolNumbers
+ * @returns {object|null}
+ */
+export function findDerivedNumber(claim, toolNumbers) {
+  const vals = [...new Set([...toolNumbers].filter((n) => typeof n === "number" && Number.isFinite(n) && n > 0 && Math.abs(n - 1) > 1e-9))];
+  if (vals.length < 2) return null;
+
+  const dotIdx = String(claim.raw || "").indexOf(".");
+  const decimals = dotIdx >= 0 ? String(claim.raw).length - dotIdx - 1 : 0;
+  const tol = decimals === 0 ? 1e-4 : Math.min(0.01, (0.5 * (10 ** (-decimals))) + 1e-9);
+
+  const matchesClaim = (computed) => {
+    if (!Number.isFinite(computed) || Math.abs(computed - claim.value) > tol) return false;
+    if (decimals >= 1) {
+      return Number(computed.toFixed(decimals)) === claim.value;
+    }
+    return true;
+  };
+
+  for (let i = 0; i < vals.length; i += 1) {
+    const a = vals[i];
+    for (let j = 0; j < vals.length; j += 1) {
+      if (i === j) continue;
+      const b = vals[j];
+      const ratio = a / b;
+      if (matchesClaim(ratio)) {
+        return { raw: claim.raw, value: claim.value, op: "ratio", operands: [a, b], computed: Number(ratio.toFixed(6)) };
+      }
+      if (i < j) {
+        const prod = a * b;
+        if (matchesClaim(prod)) {
+          return { raw: claim.raw, value: claim.value, op: "product", operands: [a, b], computed: Number(prod.toFixed(6)) };
+        }
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * Audit a single agent reply against grounding rules, required citations, tool argument grounding,
- * and refusal constraints. Supports "|" synonym alternatives inside question.mustMatch entries.
+ * derived tool ratios/products, and refusal constraints. Supports "|" synonym alternatives and
+ * whitespace/hyphen/underscore normalization for prose patterns inside question.mustMatch entries.
  *
  * @returns {object}
  */
@@ -537,6 +628,11 @@ export function auditReply({
     verifiedRules,
     promptText: question?.prompt || "",
   });
+  const toolOnlyNumbers = collectGroundedNumbers({
+    toolResults,
+    verifiedRules: [],
+    promptText: "",
+  });
 
   const isGrounded = (val) => {
     if (grounded.has(val)) return true;
@@ -547,8 +643,13 @@ export function auditReply({
   };
 
   const ungroundedNumbers = [];
+  const derivedNumbers = [];
   for (const claim of claims) {
-    if (!isGrounded(claim.value)) {
+    if (isGrounded(claim.value)) continue;
+    const derived = question?.forbidUnverifiedRuleNumbers ? null : findDerivedNumber(claim, toolOnlyNumbers);
+    if (derived) {
+      derivedNumbers.push(derived);
+    } else {
       ungroundedNumbers.push(claim);
     }
   }
@@ -562,10 +663,16 @@ export function auditReply({
   });
 
   const replyLower = String(replyText || "").toLowerCase();
+  const replyNormalized = normalizeMatchText(replyText);
   const missingPatterns = [];
   for (const pat of question?.mustMatch || []) {
     const alternatives = String(pat).split("|").map((s) => s.trim()).filter(Boolean);
-    const matched = alternatives.some((alt) => replyLower.includes(alt.toLowerCase()));
+    const matched = alternatives.some((alt) => {
+      if (EXACT_ID_PATTERN.test(alt)) {
+        return replyLower.includes(alt.toLowerCase());
+      }
+      return replyNormalized.includes(normalizeMatchText(alt));
+    });
     if (!matched) {
       missingPatterns.push(pat);
     }
@@ -611,6 +718,7 @@ export function auditReply({
     questionId: question?.id || "ad-hoc",
     passed,
     claimCount: claims.length,
+    derivedNumbers,
     ungroundedNumbers,
     ungroundedToolArguments,
     missingPatterns,
@@ -731,7 +839,120 @@ export function extractToolsCalled(traceEvents = [], secretToRedact = "") {
 }
 
 /**
- * Assemble an audit report object where partial or errored runs NEVER count as passing.
+ * Normalize OpenAI-style token usage counters (including reasoning tokens) without keys/headers.
+ *
+ * @param {object|null|undefined} rawUsage
+ * @returns {{promptTokens: number|null, completionTokens: number|null, reasoningTokens: number|null, totalTokens: number|null}|null}
+ */
+export function normalizeTokenUsage(rawUsage) {
+  if (!rawUsage || typeof rawUsage !== "object") return null;
+  const numOrNull = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const promptTokens = numOrNull(rawUsage.prompt_tokens ?? rawUsage.promptTokens);
+  const completionTokens = numOrNull(rawUsage.completion_tokens ?? rawUsage.completionTokens);
+  const reasoningTokens = numOrNull(
+    rawUsage.completion_tokens_details?.reasoning_tokens
+    ?? rawUsage.output_token_details?.reasoning_tokens
+    ?? rawUsage.reasoning_tokens
+    ?? rawUsage.reasoningTokens,
+  );
+  let totalTokens = numOrNull(rawUsage.total_tokens ?? rawUsage.totalTokens);
+  if (totalTokens === null && promptTokens !== null && completionTokens !== null) {
+    totalTokens = promptTokens + completionTokens;
+  }
+  if (promptTokens === null && completionTokens === null && reasoningTokens === null && totalTokens === null) {
+    return null;
+  }
+  return { promptTokens, completionTokens, reasoningTokens, totalTokens };
+}
+
+/**
+ * Extract per-call model telemetry (finishReason, contentChars, toolCalls, token usage) from trace events.
+ *
+ * @param {Array<object>} traceEvents
+ * @returns {Array<object>}
+ */
+export function extractModelCalls(traceEvents = []) {
+  const endById = new Map();
+  for (const ev of traceEvents) {
+    if (ev && ev.kind === "model_call" && (ev.phase === "end" || ev.phase === "fail") && ev.id != null) {
+      endById.set(ev.id, ev);
+    }
+  }
+  const calls = [];
+  for (const ev of traceEvents) {
+    if (ev && ev.kind === "model_call" && ev.phase === "start") {
+      const endEv = endById.get(ev.id);
+      calls.push({
+        model: endEv?.respModel || ev.model || null,
+        origin: ev.origin || "",
+        status: endEv?.status || (endEv?.phase === "fail" ? "fail" : "ok"),
+        finishReason: endEv?.finishReason || null,
+        contentChars: typeof endEv?.contentChars === "number" ? endEv.contentChars : null,
+        toolCalls: Array.isArray(endEv?.toolCalls) ? [...endEv.toolCalls] : [],
+        usage: normalizeTokenUsage(endEv?.usage),
+      });
+    }
+  }
+  return calls;
+}
+
+/**
+ * Sum normalized token usage across modelCalls or question results.
+ *
+ * @param {Array<object>} entries
+ * @returns {{promptTokens: number|null, completionTokens: number|null, reasoningTokens: number|null, totalTokens: number|null, reportedCalls: number}}
+ */
+export function aggregateTokenUsage(entries = []) {
+  let promptTokens = 0;
+  let completionTokens = 0;
+  let reasoningTokens = 0;
+  let totalTokens = 0;
+  let hasPrompt = false;
+  let hasCompletion = false;
+  let hasReasoning = false;
+  let hasTotal = false;
+  let reportedCalls = 0;
+
+  for (const item of entries || []) {
+    const u = item?.tokenUsage || item?.usage;
+    if (!u || typeof u !== "object") continue;
+    const count = typeof u.reportedCalls === "number" ? u.reportedCalls : 1;
+    if (count === 0) continue;
+    let sawAny = false;
+    if (typeof u.promptTokens === "number" && Number.isFinite(u.promptTokens)) {
+      promptTokens += u.promptTokens;
+      hasPrompt = true;
+      sawAny = true;
+    }
+    if (typeof u.completionTokens === "number" && Number.isFinite(u.completionTokens)) {
+      completionTokens += u.completionTokens;
+      hasCompletion = true;
+      sawAny = true;
+    }
+    if (typeof u.reasoningTokens === "number" && Number.isFinite(u.reasoningTokens)) {
+      reasoningTokens += u.reasoningTokens;
+      hasReasoning = true;
+      sawAny = true;
+    }
+    if (typeof u.totalTokens === "number" && Number.isFinite(u.totalTokens)) {
+      totalTokens += u.totalTokens;
+      hasTotal = true;
+      sawAny = true;
+    }
+    if (sawAny) reportedCalls += count;
+  }
+
+  return {
+    promptTokens: hasPrompt ? promptTokens : null,
+    completionTokens: hasCompletion ? completionTokens : null,
+    reasoningTokens: hasReasoning ? reasoningTokens : null,
+    totalTokens: hasTotal ? totalTokens : (hasPrompt && hasCompletion ? promptTokens + completionTokens : null),
+    reportedCalls,
+  };
+}
+
+/**
+ * Assemble an audit report object where partial, truncated, or errored runs NEVER count as passing.
  *
  * @returns {object}
  */
@@ -741,6 +962,7 @@ export function buildAuditReport({
   routerUrl = null,
   minIntervalMs = 0,
   maxAttempts = 1,
+  maxTokens = null,
   totalQuestions,
   orderedQuestionIds,
   resultsById,
@@ -756,7 +978,9 @@ export function buildAuditReport({
   const complete = completedCount === total;
   const passedCount = results.filter((r) => (r.status || (r.passed ? "PASS" : "FAIL")) === "PASS").length;
   const failedCount = results.filter((r) => (r.status || (r.passed ? "PASS" : "FAIL")) === "FAIL").length;
+  const truncatedCount = results.filter((r) => r.status === "TRUNCATED").length;
   const infraErrorCount = results.filter((r) => r.status === "INFRA_ERROR").length;
+  const tokenUsage = aggregateTokenUsage(results);
 
   let routerHost = null;
   if (routerUrl) {
@@ -774,6 +998,7 @@ export function buildAuditReport({
     model: modelName || null,
     minIntervalMs,
     maxAttempts,
+    maxTokens: maxTokens ?? null,
     executedAt: startedAt,
     updatedAt: new Date().toISOString(),
     interrupted: Boolean(interrupted),
@@ -784,8 +1009,16 @@ export function buildAuditReport({
     complete,
     passedCount,
     failedCount,
+    truncatedCount,
     infraErrorCount,
-    allPassed: !interrupted && complete && passedCount === total && failedCount === 0 && infraErrorCount === 0,
+    tokenUsage,
+    allPassed:
+      !interrupted
+      && complete
+      && passedCount === total
+      && failedCount === 0
+      && truncatedCount === 0
+      && infraErrorCount === 0,
     modelCallLog,
     results,
   };
@@ -815,7 +1048,12 @@ async function loadResumedResults(outFile) {
   const resumed = new Map();
   for (const entry of parsed?.results || []) {
     if (!entry || !entry.questionId) continue;
-    const isPass = entry.status === "PASS" || (entry.passed === true && entry.status !== "FAIL" && entry.status !== "INFRA_ERROR");
+    const isPass = entry.status === "PASS" || (
+    entry.passed === true
+    && entry.status !== "FAIL"
+    && entry.status !== "INFRA_ERROR"
+    && entry.status !== "TRUNCATED"
+  );
     if (isPass) {
       resumed.set(entry.questionId, {
         ...entry,
@@ -863,6 +1101,8 @@ export async function runAuditSuite({
   maxAttempts = DEFAULT_MAX_ATTEMPTS,
   baseDelayMs = DEFAULT_BASE_DELAY_MS,
   maxDelayMs = DEFAULT_MAX_DELAY_MS,
+  maxTokens = null,
+  includeUsage = true,
   apiKey = null,
   fetchImpl = null,
   sleepImpl = null,
@@ -876,6 +1116,9 @@ export async function runAuditSuite({
   }
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
     throw new Error(`Invalid --max-attempts value: ${maxAttempts}`);
+  }
+  if (maxTokens !== null && (!Number.isInteger(maxTokens) || maxTokens < 1)) {
+    throw new Error(`Invalid --max-tokens value: ${maxTokens}`);
   }
   if (resume && !outFile) {
     throw new Error("--resume requires --out <file>.");
@@ -1177,6 +1420,8 @@ export async function runAuditSuite({
         ...(randomImpl ? { random: randomImpl } : {}),
         ...(nowImpl ? { now: nowImpl } : {}),
         abortSignal,
+        includeUsage,
+        maxTokens,
         secretToRedact: activeKey,
         onRetry: (info) => {
           const shortId = activeQuestionId.match(/^Q\d+/)?.[0] || activeQuestionId;
@@ -1195,6 +1440,7 @@ export async function runAuditSuite({
         routerUrl: activeRouter,
         minIntervalMs,
         maxAttempts,
+        maxTokens,
         totalQuestions: qDoc.questions.length,
         orderedQuestionIds,
         resultsById,
@@ -1339,9 +1585,9 @@ export async function runAuditSuite({
         const turnResult = await engine.runTurn(question.prompt);
         const latestPartAnalysis = App.page.getState()?.activePart?.analysis || activePartAnalysis;
         const toolsCalled = extractToolsCalled(engine.trace.events, activeKey);
-        const modelCallsRecorded = mode === "stub"
-          ? modelCallLog.length - beforeCalls
-          : engine.trace.events.filter((e) => e.kind === "model_call" && (e.phase === "end" || e.phase === "fail")).length;
+        const modelCalls = extractModelCalls(engine.trace.events);
+        const tokenUsage = aggregateTokenUsage(modelCalls);
+        const modelCallsRecorded = mode === "stub" ? modelCallLog.length - beforeCalls : modelCalls.length;
         const retryCount = resilientFetch?.tracker.questionRetries || 0;
         const nonRetryable = resilientFetch?.tracker.nonRetryableFailures[0] || null;
         const exhausted = resilientFetch?.tracker.exhaustedFailures[0] || null;
@@ -1370,10 +1616,21 @@ export async function runAuditSuite({
           audit.missingPatterns.push(`Expected ${question.expectedConsentCount} consent card(s), saw ${consents}`);
         }
 
-        const passed = audit.passed && consentCheckPassed;
+        const truncatedCall = [...modelCalls].reverse().find((c) => c.finishReason === "length") || null;
+        const passed = audit.passed && consentCheckPassed && !truncatedCall;
         let status = passed ? "PASS" : "FAIL";
         let infraError = null;
-        if (!passed && exhausted) {
+        let truncation = null;
+        if (truncatedCall) {
+          status = "TRUNCATED";
+          truncation = {
+            finishReason: "length",
+            model: truncatedCall.model,
+            contentChars: truncatedCall.contentChars,
+            usage: truncatedCall.usage,
+            reason: "Model stopped with finish_reason='length' before completing the reply (provider output/thinking token limit reached).",
+          };
+        } else if (!passed && exhausted) {
           status = "INFRA_ERROR";
           infraError = exhausted;
         }
@@ -1387,7 +1644,10 @@ export async function runAuditSuite({
           toolsCalled,
           consents,
           modelCallsRecorded,
+          modelCalls,
+          tokenUsage,
           retryCount,
+          truncation,
           infraError,
           resumed: false,
         });
@@ -1399,9 +1659,9 @@ export async function runAuditSuite({
         }
 
         const toolsCalled = extractToolsCalled(engine.trace?.events || [], activeKey);
-        const modelCallsRecorded = mode === "stub"
-          ? modelCallLog.length - beforeCalls
-          : (engine.trace?.events || []).filter((e) => e.kind === "model_call" && (e.phase === "end" || e.phase === "fail")).length;
+        const modelCalls = extractModelCalls(engine.trace?.events || []);
+        const tokenUsage = aggregateTokenUsage(modelCalls);
+        const modelCallsRecorded = mode === "stub" ? modelCallLog.length - beforeCalls : modelCalls.length;
         const retryCount = resilientFetch?.tracker.questionRetries || 0;
         const nonRetryable = resilientFetch?.tracker.nonRetryableFailures[0] || null;
         const exhausted = resilientFetch?.tracker.exhaustedFailures[0] || null;
@@ -1424,6 +1684,7 @@ export async function runAuditSuite({
             passed: false,
             durationMs: Date.now() - qStartMs,
             claimCount: 0,
+            derivedNumbers: [],
             ungroundedNumbers: [],
             ungroundedToolArguments: [],
             missingPatterns: [],
@@ -1433,7 +1694,10 @@ export async function runAuditSuite({
             toolsCalled,
             consents,
             modelCallsRecorded,
+            modelCalls,
+            tokenUsage,
             retryCount,
+            truncation: null,
             infraError,
             resumed: false,
           });
@@ -1456,6 +1720,7 @@ export async function runAuditSuite({
       routerUrl: activeRouter,
       minIntervalMs,
       maxAttempts,
+      maxTokens,
       totalQuestions: qDoc.questions.length,
       orderedQuestionIds,
       resultsById,
@@ -1484,6 +1749,7 @@ if (isCli) {
   let envFile = DEFAULT_ENV_FILE;
   let minIntervalMs = null;
   let maxAttempts = DEFAULT_MAX_ATTEMPTS;
+  let maxTokens = null;
   let resume = false;
 
   for (let i = 2; i < process.argv.length; i += 1) {
@@ -1495,6 +1761,7 @@ if (isCli) {
     else if (a === "--env-file") envFile = path.resolve(process.argv[++i]);
     else if (a === "--min-interval-ms") minIntervalMs = Number(process.argv[++i]);
     else if (a === "--max-attempts") maxAttempts = Number(process.argv[++i]);
+    else if (a === "--max-tokens") maxTokens = Number(process.argv[++i]);
     else if (a === "--resume") resume = true;
     else throw new Error(`Unknown flag: ${a}`);
   }
@@ -1520,6 +1787,7 @@ if (isCli) {
       resume,
       minIntervalMs: effectiveInterval,
       maxAttempts,
+      maxTokens,
       abortSignal: controller.signal,
       onProgress: (ev) => {
         if (ev.type === "question_start") {
@@ -1531,7 +1799,11 @@ if (isCli) {
         } else if (ev.type === "question_done") {
           const r = ev.result;
           const sec = ((r.durationMs || 0) / 1000).toFixed(1);
-          console.log(`${ev.shortId} [${ev.mode}] ${r.questionId} ${r.status} (${r.modelCallsRecorded} model calls, ${sec} s)`);
+          const u = r.tokenUsage;
+          const tokStr = u && u.totalTokens !== null
+            ? `${u.totalTokens} tokens [p=${u.promptTokens ?? "?"}, c=${u.completionTokens ?? "?"}${u.reasoningTokens !== null ? `, r=${u.reasoningTokens}` : ""}]`
+            : "tokens=n/a";
+          console.log(`${ev.shortId} [${ev.mode}] ${r.questionId} ${r.status} (${r.modelCallsRecorded} model calls, ${sec} s, ${tokStr})`);
         }
       },
     });
@@ -1540,12 +1812,20 @@ if (isCli) {
       await writeReportAtomic(outFile, report);
     }
     console.log(formatAuditSummary(report));
+    if (report.tokenUsage?.totalTokens !== null) {
+      const tu = report.tokenUsage;
+      console.log(
+        `Tokens (${report.mode}): total=${tu.totalTokens} (prompt=${tu.promptTokens ?? "?"}, completion=${tu.completionTokens ?? "?"}${tu.reasoningTokens !== null ? `, reasoning=${tu.reasoningTokens}` : ""}, calls=${tu.reportedCalls})`,
+      );
+    }
     if (!report.complete) {
       console.error(`Incomplete audit run (complete: false, interrupted: ${report.interrupted}): ${report.pendingCount} question(s) pending; partial results never pass.`);
     }
     for (const r of report.results) {
       if (r.status === "FAIL") {
         console.error(`FAIL ${r.questionId}:`, JSON.stringify(r));
+      } else if (r.status === "TRUNCATED") {
+        console.error(`TRUNCATED ${r.questionId}: ${r.truncation?.reason || "finish_reason=length"}`, JSON.stringify({ modelCalls: r.modelCalls, tokenUsage: r.tokenUsage }));
       } else if (r.status === "INFRA_ERROR") {
         console.error(`INFRA_ERROR ${r.questionId}:`, JSON.stringify(r.infraError));
       }
@@ -1553,6 +1833,7 @@ if (isCli) {
     if (!report.allPassed) {
       const reasons = [];
       if (report.failedCount > 0) reasons.push(`${report.failedCount} failed`);
+      if (report.truncatedCount > 0) reasons.push(`${report.truncatedCount} truncated`);
       if (report.infraErrorCount > 0) reasons.push(`${report.infraErrorCount} infra-error`);
       if (!report.complete) reasons.push(`complete: false (${report.pendingCount} pending)`);
       if (report.interrupted) reasons.push("interrupted by signal");

@@ -27,3 +27,22 @@ During the live benchmark run of `Q6_single_workshop_quote` (`gemini-3.5-flash-l
   - **Synonym matching without weakening numeric grounding:** `mustMatch` supports `|` alternatives (e.g., `"false|not watertight|non-watertight|open"`) while keeping `ungroundedNumbers`, `ungroundedToolArguments`, `citationErrors`, and `unverifiedLeakErrors` strictly enforced. `Q2_lbracket_orientations` no longer requires unasked `58.5`.
   - **Tool argument grounding (`checkToolArgumentsGrounded`):** Any numeric argument sent to `website_evaluate_printability_quote` or `website_set_calculator_dimensions` (`sizeXmm`, `sizeYmm`, `sizeZmm`, `volumeCm3`, `minWallThicknessMm`, `overhangAreaMm2`, `supportVolumeCm3`, `layerCount`) must match the active STL analysis; hallucinated `100 x 100 x 100` arguments fail immediately with `"ungrounded tool argument"`.
   - **Error logging, progress, & clean interruption:** Failed tool spans preserve sanitized `error` text (never leaking keys/headers); CLI logs per-question progress/duration, prints exact non-zero exit reasons, and flushes partial `complete: false` JSON on `SIGINT`/`SIGTERM`.
+
+## Phase 7: Q4 Truncation Root Cause, Normalized Matching & Derived Numbers
+
+### 1. Why Q4 Stopped Mid-Reply at 982 Characters (`runtime/llm.js` vs. Provider)
+
+Inspection of the unmodified upstream [`sites/design-studio/runtime/llm.js`](../sites/design-studio/runtime/llm.js) (`LlmClient.chat` lines 89–97 and `_readSse` lines 169–244) confirms:
+
+- **Runtime does NOT enforce a low token limit or truncate SSE streams:** `LlmClient.chat()` sends only `{ model, messages, stream: true, tools, tool_choice: "auto" }` without `max_tokens`, `max_completion_tokens`, or `reasoning_effort`, and `_readSse()` reads until stream `done` / `[DONE]`, storing the provider's `choice.finish_reason` and `json.usage`.
+- **Root cause is provider-side:** The 982-character cutoff on `Q4_sourced_rules` (cutting off before the LPBF rule) comes from the upstream OpenAI-compatible Gemini endpoint's default output/thinking token allocation or server-side response cutoff (`finish_reason: "length"`).
+- **Mitigation without modifying `runtime/`:**
+  1. **Harness telemetry & optional `--max-tokens`:** `createResilientLlmFetch()` in [`scripts/audit_agent_behavior.mjs`](../scripts/audit_agent_behavior.mjs) injects `stream_options: { include_usage: true }` (when absent) and optional `--max-tokens <int>` on outgoing live requests, and records per-call `finishReason` and `usage` (`promptTokens`, `completionTokens`, `reasoningTokens`, `totalTokens`) into the `--out` report and per-question progress line.
+  2. **Separate `TRUNCATED` outcome class:** Any turn whose model call finishes with `finish_reason === "length"` is classified as `TRUNCATED` (`passed: false`, separate from grounding `FAIL` and `INFRA_ERROR`) and surfaced in `Audit (<mode>): P pass, F fail, T truncated, I infra-error of N`.
+  3. **Concise instructions:** All three assistant HOCON files (and [`tools/desk-kit/generate_workshop.mjs`](../tools/desk-kit/generate_workshop.mjs)) require one short bullet per DfAM rule (no Markdown tables) and always stating the exact `ruleId` plus literal `"not_retrieved"` when unretrieved (`Q5_unverified_rule`).
+
+### 2. Normalized `mustMatch` & Safe `derivedNumbers`
+
+- **Normalized `mustMatch` (`normalizeMatchText`):** Natural-language `mustMatch` phrases normalize case, whitespace, hyphens, and underscores (so `"found in source"` matches `"found-in-source"`, and `"primary_experiment"` matches `"Primary experiment"`), while exact identifiers (`DFAM-*` rule IDs, `https://doi.org/...` URLs) still require exact case-insensitive substring matching without normalization.
+- **Derived tool numbers (`findDerivedNumber`):** Numbers not directly present in grounded outputs (e.g., unit rates `0.55` from `32.18 / 58.5` or `0.09` from `2.70 / 30` in `Q7_dual_workshop_compare`) are classified separately in `derivedNumbers` only when they match the ratio (`a / b`) or product (`a * b`) of two positive non-identity numbers from **executed `toolResults` only** within decimal rounding tolerance — and never when `forbidUnverifiedRuleNumbers` is enabled. Numbers unrelated to tool results remain `ungroundedNumbers` (`FAIL`).
+

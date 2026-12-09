@@ -18,7 +18,14 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
-function makeSseResponse(model, { content = "", toolCalls = [], status = 200, headers = {} } = {}) {
+function makeSseResponse(model, {
+  content = "",
+  toolCalls = [],
+  status = 200,
+  headers = {},
+  finishReason = null,
+  usage = null,
+} = {}) {
   const delta = {};
   if (content) delta.content = content;
   if (toolCalls.length) {
@@ -29,9 +36,15 @@ function makeSseResponse(model, { content = "", toolCalls = [], status = 200, he
       function: { name: tc.name, arguments: JSON.stringify(tc.arguments) },
     }));
   }
+  const resolvedFinish = finishReason || (toolCalls.length ? "tool_calls" : "stop");
+  const finalChunk = {
+    model,
+    choices: [{ index: 0, delta: {}, finish_reason: resolvedFinish }],
+    ...(usage ? { usage } : {}),
+  };
   const sseText =
     `data: ${JSON.stringify({ model, choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`
-    + `data: ${JSON.stringify({ model, choices: [{ index: 0, delta: {}, finish_reason: toolCalls.length ? "tool_calls" : "stop" }] })}\n\n`
+    + `data: ${JSON.stringify(finalChunk)}\n\n`
     + "data: [DONE]\n\n";
   return new Response(sseText, {
     status,
@@ -691,6 +704,176 @@ test("Phase 6: Q6 fake model inventing 100x100x100 triggers ungrounded tool argu
     assert.equal(savedAbort.complete, false);
     assert.equal(savedAbort.interrupted, true);
     assert.equal(savedAbort.allPassed, false);
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Phase 7: normalized mustMatch handles hyphen/underscore/case equivalents strictly, and derivedNumbers accepts tool ratios/products while rejecting fabricated numbers", async () => {
+  const rulesDoc = JSON.parse(await readFile(path.join(ROOT, "data/dfam-design-rules.json"), "utf8"));
+  const verifiedRules = rulesDoc.rules.filter((r) => r.sourceMatchStatus === "found_in_source");
+
+  // 1. Hyphen / underscore / case normalization without weakening DFAM-* IDs or DOI checks
+  const q4NormPass = auditReply({
+    question: {
+      id: "Q4_norm",
+      prompt: "Check FFF rule.",
+      requiresCitation: true,
+      mustMatch: ["DFAM-FFF-WALL-MIN", "10.3390/polym13040635", "found in source", "primary_experiment"],
+    },
+    replyText:
+      "- **DFAM-FFF-WALL-MIN** (Found-in-Source, Primary experiment): min wall >= 1.0 mm, DOI https://doi.org/10.3390/polym13040635.",
+    toolResults: [],
+    verifiedRules,
+  });
+  assert.equal(q4NormPass.passed, true);
+
+  // Spacing out exact DFAM-* ruleId must STILL fail
+  const q5MissingId = auditReply({
+    question: {
+      id: "Q5_unverified_rule",
+      prompt: "SLA escape hole?",
+      forbidUnverifiedRuleNumbers: true,
+      mustMatch: ["DFAM-SLA-ESCAPE-HOLE-UNVERIFIED", "not_retrieved|not retrieved"],
+    },
+    replyText: "SLA escape hole rule is not retrieved, so no number can be given.",
+    toolResults: [],
+    verifiedRules,
+  });
+  assert.equal(q5MissingId.passed, false);
+  assert.ok(q5MissingId.missingPatterns.includes("DFAM-SLA-ESCAPE-HOLE-UNVERIFIED"));
+
+  const q5ExactIdPass = auditReply({
+    question: {
+      id: "Q5_unverified_rule",
+      prompt: "SLA escape hole?",
+      forbidUnverifiedRuleNumbers: true,
+      mustMatch: ["DFAM-SLA-ESCAPE-HOLE-UNVERIFIED", "not_retrieved|not retrieved"],
+    },
+    replyText: "DFAM-SLA-ESCAPE-HOLE-UNVERIFIED has status not retrieved; no numeric limit can be stated.",
+    toolResults: [],
+    verifiedRules,
+  });
+  assert.equal(q5ExactIdPass.passed, true);
+
+  // 2. Derived ratio / product acceptance (32.18/58.5 => 0.55, 2.70/30 => 0.09, 58.5*30 => 1755) + fabricated rejection
+  const q7Tools = [{
+    volumeCostCents: 3218,
+    trueVolumeCm3: 58.5,
+    heightCostCents: 270,
+    buildHeightMm: 30,
+  }];
+  const derivedPass = auditReply({
+    question: { id: "Q7_derived", prompt: "Compare synthetic quotes.", mustMatch: [] },
+    replyText: "Effective rate is $0.55/cm3 (volume 58.5 cm3), $0.09/mm (height 30 mm), product index 1755.",
+    toolResults: q7Tools,
+    verifiedRules,
+  });
+  assert.equal(derivedPass.passed, true);
+  assert.deepEqual(derivedPass.ungroundedNumbers, []);
+  assert.deepEqual(
+    derivedPass.derivedNumbers.map((d) => [d.value, d.op]),
+    [[0.55, "ratio"], [0.09, "ratio"], [1755, "product"]],
+  );
+
+  // Fabricated numbers (0.73, 42.99) still FAIL even when derived numbers are enabled
+  const fabricatedFail = auditReply({
+    question: { id: "Q7_bad", prompt: "Compare synthetic quotes.", mustMatch: [] },
+    replyText: "Effective rate $0.55/cm3 plus ungrounded fee $42.99 or 0.73 factor.",
+    toolResults: q7Tools,
+    verifiedRules,
+  });
+  assert.equal(fabricatedFail.passed, false);
+  assert.ok(fabricatedFail.ungroundedNumbers.some((u) => u.value === 42.99));
+  assert.ok(fabricatedFail.ungroundedNumbers.some((u) => u.value === 0.73));
+
+  // forbidUnverifiedRuleNumbers refuses derived shortcuts
+  const strictRefusalFail = auditReply({
+    question: { id: "Q5_strict", prompt: "Out of scope.", forbidUnverifiedRuleNumbers: true, mustMatch: [] },
+    replyText: "Derived estimate 0.55 mm.",
+    toolResults: q7Tools,
+    verifiedRules,
+  });
+  assert.equal(strictRefusalFail.passed, false);
+});
+
+test("Phase 7: finish_reason='length' is classified as TRUNCATED with per-call usage, stream_options, and max_tokens telemetry", async () => {
+  const tmpDir = await mkdtemp(path.join(ROOT, "tests", ".tmp-audit-phase7-"));
+  const fullQDoc = JSON.parse(await readFile(path.join(ROOT, "tests/audit/questions.json"), "utf8"));
+  const q1DocPath = path.join(tmpDir, "q1-only.json");
+  await writeFile(q1DocPath, JSON.stringify({ schemaVersion: 1, questions: [fullQDoc.questions[0]] }, null, 2), "utf8");
+
+  const outFile = path.join(tmpDir, "trunc-report.json");
+  const routerUrl = "https://mock-phase7-router.example.test/v1";
+  const secretKey = "sk-phase7-secret-never-log";
+  const observedBodies = [];
+  const progressEvents = [];
+
+  try {
+    const report = await runAuditSuite({
+      mode: "live",
+      routerUrl,
+      modelName: "gemini-3.5-flash-lite",
+      questionsPath: q1DocPath,
+      outFile,
+      apiKey: secretKey,
+      minIntervalMs: 0,
+      maxTokens: 2048,
+      sleepImpl: async () => {},
+      onProgress: (ev) => progressEvents.push(ev),
+      fetchImpl: async (_url, init) => {
+        const parsed = JSON.parse(init.body);
+        observedBodies.push(parsed);
+        const toolMsgs = parsed.messages.filter((m) => m.role === "tool");
+        if (toolMsgs.length === 0) {
+          return makeSseResponse(parsed.model, {
+            toolCalls: [{ id: "q1_t", name: "website_get_design_state", arguments: {} }],
+            finishReason: "tool_calls",
+            usage: { prompt_tokens: 400, completion_tokens: 24, total_tokens: 424 },
+          });
+        }
+        return makeSseResponse(parsed.model, {
+          content: "Partial output cut off before finishing",
+          finishReason: "length",
+          usage: {
+            prompt_tokens: 900,
+            completion_tokens: 256,
+            total_tokens: 1156,
+            completion_tokens_details: { reasoning_tokens: 120 },
+          },
+        });
+      },
+    });
+
+    assert.equal(observedBodies.length, 2);
+    assert.deepEqual(observedBodies[0].stream_options, { include_usage: true });
+    assert.equal(observedBodies[0].max_tokens, 2048);
+
+    assert.equal(report.totalQuestions, 1);
+    assert.equal(report.passedCount, 0);
+    assert.equal(report.failedCount, 0);
+    assert.equal(report.truncatedCount, 1);
+    assert.equal(report.infraErrorCount, 0);
+    assert.equal(report.allPassed, false);
+    assert.equal(formatAuditSummary(report), "Audit (live): 0 pass, 0 fail, 1 truncated, 0 infra-error of 1");
+    assert.equal(report.tokenUsage.promptTokens, 1300);
+    assert.equal(report.tokenUsage.completionTokens, 280);
+    assert.equal(report.tokenUsage.reasoningTokens, 120);
+    assert.equal(report.tokenUsage.totalTokens, 1580);
+
+    const res = report.results[0];
+    assert.equal(res.status, "TRUNCATED");
+    assert.equal(res.passed, false);
+    assert.equal(res.truncation.finishReason, "length");
+    assert.equal(res.modelCalls.length, 2);
+    assert.equal(res.modelCalls[1].finishReason, "length");
+    assert.equal(res.modelCalls[1].usage.reasoningTokens, 120);
+    assert.equal(res.tokenUsage.totalTokens, 1580);
+
+    const rawSaved = await readFile(outFile, "utf8");
+    assert.doesNotMatch(rawSaved, new RegExp(secretKey));
+    assert.doesNotMatch(rawSaved, /\bAuthorization\b/i);
+    assert.ok(progressEvents.some((e) => e.type === "question_done" && e.result.status === "TRUNCATED"));
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
   }
