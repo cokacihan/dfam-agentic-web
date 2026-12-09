@@ -93,8 +93,7 @@ class DesignStudioPage {
       }
     });
 
-    const heroAnalyzeBtn = document.getElementById("hero-analyze-btn");
-    heroAnalyzeBtn?.addEventListener("click", async () => {
+    const runAnalyzeAndScroll = async () => {
       const sampleId = document.getElementById("sample-select").value;
       const unit = document.getElementById("unit-select").value || this.selectedUnit;
       const sliceVal = document.getElementById("slice-step-select")?.value;
@@ -109,7 +108,13 @@ class DesignStudioPage {
         const ws = document.getElementById("workspace");
         ws?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       }
-    });
+    };
+
+    const heroAnalyzeBtn = document.getElementById("hero-analyze-btn");
+    heroAnalyzeBtn?.addEventListener("click", runAnalyzeAndScroll);
+
+    const navAnalyzeBtn = document.getElementById("nav-analyze-btn");
+    navAnalyzeBtn?.addEventListener("click", runAnalyzeAndScroll);
 
     unitSelect.addEventListener("change", async () => {
       const result = await this.setInspectionOptionsAsync({ unit: unitSelect.value });
@@ -293,34 +298,62 @@ class DesignStudioPage {
   }
 
   /**
-   * Render sourced open-access DfAM rules table into the DOM.
+   * Render sourced open-access DfAM rules as a 4-column expandable table (Rule / Limit / Evidence / Source).
    */
   renderDesignRules() {
     const tbody = document.getElementById("design-rules-body");
     if (!tbody) return;
     const rows = DesignRulesCatalog.listAll().map((rule) => {
       const tr = document.createElement("tr");
-      const tdId = document.createElement("td");
-      tdId.textContent = rule.id;
-      const tdFeature = document.createElement("td");
-      tdFeature.textContent = rule.feature;
-      const tdProcMat = document.createElement("td");
-      tdProcMat.textContent = `${rule.process || rule.processFamily} — ${rule.material || "Not specified"}`;
-      const tdThresh = document.createElement("td");
-      tdThresh.textContent = rule.sourceMatchStatus === "found_in_source" && rule.value !== null
+
+      // Col 1: Rule (expandable native <details> with process/material, condition, source match)
+      const tdRule = document.createElement("td");
+      tdRule.setAttribute("data-label", "Rule");
+      const det = document.createElement("details");
+      det.className = "rule-row-expand";
+      const sum = document.createElement("summary");
+      const idSpan = document.createElement("span");
+      idSpan.className = "rule-id-code";
+      idSpan.textContent = rule.id;
+      const featSpan = document.createElement("span");
+      featSpan.className = "rule-feature-name";
+      featSpan.textContent = rule.feature;
+      const hintSpan = document.createElement("span");
+      hintSpan.className = "rule-expand-hint";
+      hintSpan.textContent = "Show condition ›";
+      sum.append(idSpan, featSpan, hintSpan);
+
+      const meta = document.createElement("div");
+      meta.className = "rule-row-meta";
+      const procLine = document.createElement("div");
+      procLine.textContent = `Process & material: ${rule.process || rule.processFamily} — ${rule.material || "Not specified"}`;
+      const condLine = document.createElement("div");
+      condLine.textContent = `Condition: ${rule.condition}`;
+      const matchLine = document.createElement("div");
+      matchLine.textContent = `Source match: ${DesignRulesCatalog.formatStatusLabel(rule.sourceMatchStatus)}`;
+      meta.append(procLine, condLine, matchLine);
+      det.append(sum, meta);
+      tdRule.append(det);
+
+      // Col 2: Limit
+      const tdLimit = document.createElement("td");
+      tdLimit.setAttribute("data-label", "Limit");
+      tdLimit.textContent = rule.sourceMatchStatus === "found_in_source" && rule.value !== null
         ? `${rule.operator} ${rule.value} ${rule.unit}`
         : "Not retrieved (no number)";
+
+      // Col 3: Evidence
       const tdEvidence = document.createElement("td");
+      tdEvidence.setAttribute("data-label", "Evidence");
       const evLabel = DesignRulesCatalog.formatEvidenceLabel(rule.evidenceType);
       const scLabel = DesignRulesCatalog.formatScopeLabel(rule.scope);
       tdEvidence.textContent = rule.sourceMatchStatus === "found_in_source"
         ? `${evLabel} · ${scLabel}`
         : "Not retrieved";
-      const tdCond = document.createElement("td");
-      tdCond.textContent = rule.condition;
-      const tdStatus = document.createElement("td");
-      tdStatus.textContent = DesignRulesCatalog.formatStatusLabel(rule.sourceMatchStatus);
+
+      // Col 4: Source (DOI)
       const tdSource = document.createElement("td");
+      tdSource.setAttribute("data-label", "Source");
       const uniqueDois = [...new Set((rule.sources || []).map((s) => s.doiOrUrl).filter(Boolean))];
       if (uniqueDois.length > 0) {
         uniqueDois.forEach((doiUrl, idx) => {
@@ -342,7 +375,8 @@ class DesignStudioPage {
       } else {
         tdSource.textContent = "Not retrieved";
       }
-      tr.append(tdId, tdFeature, tdProcMat, tdThresh, tdEvidence, tdCond, tdStatus, tdSource);
+
+      tr.append(tdRule, tdLimit, tdEvidence, tdSource);
       return tr;
     });
     tbody.replaceChildren(...rows);

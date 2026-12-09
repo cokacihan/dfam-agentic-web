@@ -12,258 +12,357 @@
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
 
-    <header class="site-header">
-      <div class="container">
-        <div class="top-bar">
-          <div class="brand-group">
-            <span class="brand-mark" aria-hidden="true"></span>
-            <div class="brand-copy">
-              <span class="brand-name">Synthetic Additive Workshop</span>
-              <span class="brand-identity">Standard 250 mm synthetic additive production</span>
-            </div>
-          </div>
-          <div class="header-meta">
-            <span class="demo-badge" title="Synthetic quotes and envelopes; not a real commercial workshop">SYNTHETIC DEMO</span>
-            <nav class="top-nav" aria-label="Page sections">
-              <a href="#workspace">Calculator</a>
-              <a href="#rules-heading">Rules</a>
-              <a href="#assistant">Assistant</a>
-            </nav>
-          </div>
+    <header class="global-nav-bar">
+      <div class="container nav-inner">
+        <div class="nav-brand">
+          <a href="#hero" class="brand-link">Additive Workshop</a>
+          <span class="demo-badge" title="Synthetic quotes and envelopes; not a real commercial workshop">SYNTHETIC DEMO</span>
         </div>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#workspace">Workspace</a>
+          <a href="#rules-section">Rules</a>
+          <a href="#assistant">Assistant</a>
+          <a href="#how-it-works">How it works</a>
+        </nav>
+        <button id="nav-evaluate-btn" type="button" class="pill-btn pill-btn-sm">Analyze sample</button>
+      </div>
+    </header>
 
-        <div class="hero">
-          <h1 class="hero-title">Standard 250 mm printability checks and true-volume synthetic quotes.</h1>
+    <main id="main-content">
+      <!-- 1. Hero -->
+      <section id="hero" class="band band-white hero-band">
+        <div class="container hero-inner">
+          <p class="eyebrow">Synthetic Additive Workshop &middot; 250 mm Standard Origin</p>
+          <h1 class="hero-title">Standard 250 mm builds.<br>Priced from true volume.</h1>
           <p id="synthetic-disclaimer" class="hero-subtitle">
             All envelope limits and quotes on this site are deterministic synthetic demo calculations based on true mesh volume, orientation, and support volume. DfAM design-rule citations come from sourced open-access papers. No real machine, laser, or manufacturing process parameters are used.
           </p>
           <div class="hero-actions">
-            <button id="hero-evaluate-btn" type="button" class="btn-primary">Analyze sample part</button>
-            <a class="btn-secondary" href="#assistant">Open assistant</a>
-          </div>
-        </div>
-
-        <ol id="how-it-works" class="flow-steps" aria-label="Three-step workflow">
-          <li class="flow-step">
-            <span class="step-num" aria-hidden="true">01</span>
-            <div>
-              <strong>Load part</strong>
-              <span>Enter oriented dimensions here or link from Synthetic STL Design Studio.</span>
-            </div>
-          </li>
-          <li class="flow-step">
-            <span class="step-num" aria-hidden="true">02</span>
-            <div>
-              <strong>DfAM analysis</strong>
-              <span>Validate envelope clearance, watertight volume reliability, and sourced FFF rules.</span>
-            </div>
-          </li>
-          <li class="flow-step">
-            <span class="step-num" aria-hidden="true">03</span>
-            <div>
-              <strong>Quotes from two workshops</strong>
-              <span>Return deterministic synthetic quotes over the consent-gated action bridge.</span>
-            </div>
-          </li>
-        </ol>
-      </div>
-    </header>
-
-    <main id="main-content" class="container page-stack">
-      <div id="workspace" class="workspace-grid">
-        <section class="card" aria-labelledby="envelope-heading">
-          <div class="section-head">
-            <div>
-              <h2 id="envelope-heading">Synthetic build envelope &amp; rates</h2>
-              <p class="section-caption">Deterministic pricing model based on true mesh volume, Z height, and overhang.</p>
-            </div>
+            <button id="hero-evaluate-btn" type="button" class="pill-btn">Analyze sample part</button>
+            <a class="link-chevron" href="#how-it-works">How it works <span aria-hidden="true">&rsaquo;</span></a>
           </div>
 
-          <p id="envelope-summary" class="summary-copy">
-            Synthetic envelope: 250 &times; 250 &times; 250 mm max,
-            2 mm minimum per axis, quantity 1&ndash;100.
-            Requires a watertight, outward-oriented mesh (<code>volumeReliable = true</code>).
-          </p>
-
-          <div class="table-wrap" role="region" tabindex="0" aria-label="Synthetic material rate table">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Material (synthetic)</th>
-                  <th scope="col" class="num-col">Setup</th>
-                  <th scope="col" class="num-col">True volume</th>
-                  <th scope="col" class="num-col">Z height</th>
-                  <th scope="col" class="num-col">Overhang</th>
-                  <th scope="col" class="num-col">Base lead</th>
-                </tr>
-              </thead>
-              <tbody id="materials-list"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="card" aria-labelledby="calculator-heading">
-          <div class="section-head">
-            <div>
-              <h2 id="calculator-heading">True-volume &amp; orientation calculator</h2>
-              <p class="section-caption">Runs directly in your browser without any AI provider key.</p>
-            </div>
-          </div>
-
-          <form id="quote-form" class="quote-form" novalidate>
-            <div class="field-row">
-              <label for="dim-x" class="field-label">
-                <span>Oriented X (mm)</span>
-                <input id="dim-x" name="sizeXmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
-              </label>
-              <label for="dim-y" class="field-label">
-                <span>Oriented Y (mm)</span>
-                <input id="dim-y" name="sizeYmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
-              </label>
-              <label for="dim-z" class="field-label">
-                <span>Build height Z (mm)</span>
-                <input id="dim-z" name="sizeZmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
-              </label>
-            </div>
-            <div class="field-row">
-              <label for="volume-cm3" class="field-label">
-                <span>True mesh volume (cm&sup3;)</span>
-                <input id="volume-cm3" name="volumeCm3" type="number" step="0.001" min="0" max="100000" value="8" required>
-              </label>
-              <label for="overhang-mm2" class="field-label">
-                <span>Overhang excl. base (mm&sup2;)</span>
-                <input id="overhang-mm2" name="overhangAreaMm2" type="number" step="0.001" min="0" max="50000000" value="0" required>
-              </label>
-              <label for="orientation-select" class="field-label">
-                <span>Build orientation</span>
-                <select id="orientation-select" name="orientationId"></select>
-              </label>
-            </div>
-            <div class="field-row">
-              <label for="material-select" class="field-label">
-                <span>Synthetic material</span>
-                <select id="material-select" name="materialId"></select>
-              </label>
-              <label for="quantity-input" class="field-label">
-                <span>Quantity</span>
-                <input id="quantity-input" name="quantity" type="number" step="1" min="1" max="100" value="1" required>
-              </label>
-              <label class="checkbox-label" for="volume-reliable">
-                <input id="volume-reliable" name="volumeReliable" type="checkbox" checked>
-                <span>Watertight mesh (reliable volume)</span>
-              </label>
-            </div>
-            <div class="form-actions">
-              <button id="evaluate-btn" type="submit" class="btn-primary">Evaluate printability &amp; quote</button>
-            </div>
-            <p id="quote-error" class="error-banner" role="alert" hidden></p>
-          </form>
-
-          <div id="quote-result" class="result-panel" aria-live="polite">
-            <h3 class="sub-heading">Evaluation output</h3>
-            <dl class="metric-table">
-              <div class="metric-row">
-                <dt>Status &amp; envelope fit</dt>
-                <dd>
-                  <div id="result-status" class="metric-primary">—</div>
-                  <div id="result-dimensions" class="metric-detail tabular">—</div>
-                  <div id="result-clearance" class="metric-detail tabular">—</div>
-                  <small id="note-envelope" class="not-measured">—</small>
-                </dd>
+          <div class="hero-stage" aria-label="Synthetic 250 mm build envelope illustration">
+            <div class="stage-bar">
+              <div class="stage-bar-copy">
+                <h2 class="stage-title">250 &times; 250 &times; 250 mm synthetic build envelope</h2>
+                <span class="stage-caption">Watertight mesh volume required (<code>volumeReliable = true</code>) &middot; FFF wall rule &gt;= 1.0 mm</span>
               </div>
-
-              <div class="metric-row">
-                <dt>Volume &amp; orientation</dt>
-                <dd>
-                  <div id="result-orientation" class="metric-primary">—</div>
-                  <div id="result-true-volume" class="metric-detail tabular">—</div>
-                  <div id="result-overhang" class="metric-detail tabular">—</div>
-                  <small id="note-volume-orient" class="not-measured">—</small>
-                </dd>
-              </div>
-
-              <div class="metric-row">
-                <dt>Synthetic quote</dt>
-                <dd>
-                  <div id="result-quote" class="metric-primary tabular">—</div>
-                  <div id="result-breakdown" class="metric-detail tabular">—</div>
-                  <div id="result-rule-check" class="metric-detail">—</div>
-                  <div id="result-label" class="metric-badge-line">—</div>
-                  <small id="note-quote" class="not-measured">—</small>
-                </dd>
-              </div>
-            </dl>
-            <ul id="result-issues" class="issues-list"></ul>
+              <span class="pill-tag">Peer origin</span>
+            </div>
+            <div class="envelope-stage-visual" aria-hidden="true">
+              <svg viewBox="0 0 680 300" class="hero-svg" role="presentation">
+                <g fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.16">
+                  <polygon points="340,255 560,200 340,145 120,200"/>
+                  <line x1="175" y1="186" x2="395" y2="241"/>
+                  <line x1="230" y1="172" x2="450" y2="227"/>
+                  <line x1="285" y1="158" x2="505" y2="213"/>
+                  <line x1="395" y1="158" x2="175" y2="213"/>
+                  <line x1="450" y1="172" x2="230" y2="227"/>
+                  <line x1="505" y1="186" x2="285" y2="241"/>
+                </g>
+                <g fill="none" stroke="currentColor" stroke-dasharray="5 5" stroke-width="1.3" opacity="0.32">
+                  <polygon points="340,145 560,90 340,35 120,90"/>
+                  <line x1="120" y1="90" x2="120" y2="200"/>
+                  <line x1="560" y1="90" x2="560" y2="200"/>
+                  <line x1="340" y1="35" x2="340" y2="145"/>
+                  <line x1="340" y1="145" x2="340" y2="255"/>
+                </g>
+                <polygon points="340,126 420,148 420,202 340,224 260,202 260,148" fill="var(--color-accent)" fill-opacity="0.14" stroke="var(--color-accent)" stroke-width="2"/>
+                <polyline points="260,148 340,170 420,148" fill="none" stroke="var(--color-accent)" stroke-width="2"/>
+                <line x1="340" y1="170" x2="340" y2="224" stroke="var(--color-accent)" stroke-width="2"/>
+                <text x="572" y="150" font-size="12" fill="currentColor" opacity="0.7" font-family="ui-monospace, monospace">Z max 250 mm</text>
+                <text x="458" y="246" font-size="12" fill="currentColor" opacity="0.7" font-family="ui-monospace, monospace">X 250 mm</text>
+                <text x="148" y="246" font-size="12" fill="currentColor" opacity="0.7" font-family="ui-monospace, monospace">Y 250 mm</text>
+              </svg>
+            </div>
           </div>
-        </section>
-      </div>
-
-      <section class="card" aria-labelledby="rules-heading">
-        <div class="section-head">
-          <div>
-            <h2 id="rules-heading">Sourced open-access DfAM rules</h2>
-            <p class="section-caption">
-              Loaded dynamically from <code>workshop-config.json</code> and <code>data/dfam-design-rules.json</code> with evidence type, scope, condition, and DOI links. Entries marked <code>Not retrieved</code> carry no numeric limit.
-            </p>
-          </div>
-        </div>
-        <div class="table-wrap" role="region" tabindex="0" aria-label="Sourced DfAM design rules">
-          <table class="data-table rules-table">
-            <thead>
-              <tr>
-                <th scope="col">Rule ID</th>
-                <th scope="col">Feature</th>
-                <th scope="col">Process &amp; material</th>
-                <th scope="col">Threshold</th>
-                <th scope="col">Evidence &amp; scope</th>
-                <th scope="col">Condition</th>
-                <th scope="col">Source match</th>
-                <th scope="col">Source (DOI)</th>
-              </tr>
-            </thead>
-            <tbody id="design-rules-body"></tbody>
-          </table>
         </div>
       </section>
 
-      <section id="assistant" class="card assistant" aria-labelledby="assistant-heading">
-        <div class="assistant-header">
-          <div>
-            <h2 id="assistant-heading">Ask Synthetic Additive Workshop</h2>
-            <p class="section-caption">
-              Query synthetic envelope limits, material rates, sourced open-access DfAM rules, or deterministic demo quotes.
+      <!-- 2. Vision Statement -->
+      <section id="how-it-works" class="band band-alt statement-band">
+        <div class="container statement-inner reveal">
+          <p class="eyebrow">Transparent pricing formula</p>
+          <h2 class="statement-title">
+            Deterministic math. Zero real machine secrets.
+            <span class="statement-muted">Every synthetic quote is computed transparently from oriented dimensions, true mesh volume, Z height, overhang area, and support volume.</span>
+          </h2>
+        </div>
+      </section>
+
+      <!-- 3. Asymmetric 4-Card Bento Grid -->
+      <section class="band band-white bento-band" aria-labelledby="bento-heading">
+        <div class="container">
+          <div class="section-intro reveal">
+            <p class="eyebrow">Standard origin profile</p>
+            <h2 id="bento-heading" class="section-title">Built to answer peer agents honestly.</h2>
+          </div>
+
+          <div class="bento-grid">
+            <article class="bento-card bento-wide reveal">
+              <div class="bento-copy">
+                <span class="bento-kicker">Synthetic envelope</span>
+                <h3>250 &times; 250 &times; 250 mm max.</h3>
+                <p>Checks axis clearances (2 mm minimum per axis), quantity 1&ndash;100, and fails closed whenever <code>volumeReliable</code> is false.</p>
+              </div>
+              <div class="bento-visual" aria-hidden="true">
+                <svg viewBox="0 0 260 110" class="bento-svg" role="presentation">
+                  <rect x="20" y="18" width="220" height="74" rx="16" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.15"/>
+                  <text x="38" y="48" font-size="11" fill="currentColor" opacity="0.65">Envelope profile</text>
+                  <text x="38" y="74" font-size="18" font-weight="600" fill="currentColor" font-family="ui-monospace, monospace">250 &times; 250 &times; 250 mm</text>
+                </svg>
+              </div>
+            </article>
+
+            <article class="bento-card bento-narrow reveal">
+              <div class="bento-copy">
+                <span class="bento-kicker">Sourced DfAM rules</span>
+                <h3>DFAM-FFF-WALL-MIN</h3>
+                <p>Enforces the open-access FFF wall rule (&gt;= 1.0 mm) loaded dynamically from JSON with DOI citation and scope.</p>
+              </div>
+              <div class="bento-visual" aria-hidden="true">
+                <svg viewBox="0 0 200 100" class="bento-svg" role="presentation">
+                  <rect x="18" y="20" width="164" height="60" rx="14" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.15"/>
+                  <circle cx="38" cy="50" r="5" fill="var(--color-accent)"/>
+                  <text x="52" y="46" font-size="12" font-weight="600" fill="currentColor">&gt;= 1.0 mm</text>
+                  <text x="52" y="63" font-size="10" fill="currentColor" opacity="0.65">Primary experiment</text>
+                </svg>
+              </div>
+            </article>
+
+            <article class="bento-card bento-narrow reveal">
+              <div class="bento-copy">
+                <span class="bento-kicker">Consent-gated bridge</span>
+                <h3>Read-only action bridge.</h3>
+                <p>Exposes quote evaluation to verified caller origins over MessageChannel while keeping calculator controls intact.</p>
+              </div>
+              <div class="bento-visual" aria-hidden="true">
+                <svg viewBox="0 0 200 100" class="bento-svg" role="presentation">
+                  <rect x="18" y="24" width="68" height="52" rx="14" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.15"/>
+                  <text x="52" y="54" text-anchor="middle" font-size="10" fill="currentColor">Caller</text>
+                  <line x1="86" y1="50" x2="114" y2="50" stroke="var(--color-accent)" stroke-width="2"/>
+                  <rect x="114" y="24" width="68" height="52" rx="14" fill="var(--color-surface-raised)" stroke="var(--color-accent)" stroke-width="1.5"/>
+                  <text x="148" y="54" text-anchor="middle" font-size="10" fill="currentColor">Bridge</text>
+                </svg>
+              </div>
+            </article>
+
+            <article class="bento-card bento-wide reveal">
+              <div class="bento-copy">
+                <span class="bento-kicker">Synthetic material rates</span>
+                <h3>Two clearly labeled demo polymers.</h3>
+                <p>Setup, true volume, Z-height, overhang, and support components itemized down to the cent &mdash; always labeled <code>SYNTHETIC DEMO QUOTE</code>.</p>
+              </div>
+              <div class="bento-visual" aria-hidden="true">
+                <svg viewBox="0 0 260 110" class="bento-svg" role="presentation">
+                  <rect x="16" y="18" width="108" height="74" rx="16" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.15"/>
+                  <text x="30" y="44" font-size="10" fill="currentColor" opacity="0.65">Standard Polymer</text>
+                  <text x="30" y="68" font-size="16" font-weight="600" fill="currentColor">$0.22/cm&sup3;</text>
+                  <rect x="136" y="18" width="108" height="74" rx="16" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.15"/>
+                  <text x="150" y="44" font-size="10" fill="currentColor" opacity="0.65">Detail Resin</text>
+                  <text x="150" y="68" font-size="16" font-weight="600" fill="currentColor">$0.38/cm&sup3;</text>
+                </svg>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Workspace Band -->
+      <section id="workspace" class="band band-alt workspace-band">
+        <div class="container workspace-stack">
+          <div class="section-intro reveal">
+            <p class="eyebrow">Workspace</p>
+            <h2 class="section-title">Rates, calculator, and deterministic output.</h2>
+          </div>
+
+          <div class="workspace-grid">
+            <section class="surface-card" aria-labelledby="envelope-heading">
+              <h3 id="envelope-heading" class="card-title">Synthetic build envelope &amp; rates</h3>
+              <p id="envelope-summary" class="card-subtitle">
+                Synthetic envelope: 250 &times; 250 &times; 250 mm max,
+                2 mm minimum per axis, quantity 1&ndash;100.
+                Requires a watertight, outward-oriented mesh (<code>volumeReliable = true</code>).
+              </p>
+              <div class="table-wrap" role="region" tabindex="0" aria-label="Synthetic material rate table">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Material (synthetic)</th>
+                      <th scope="col" class="num-col">Setup</th>
+                      <th scope="col" class="num-col">True volume</th>
+                      <th scope="col" class="num-col">Z height</th>
+                      <th scope="col" class="num-col">Overhang</th>
+                      <th scope="col" class="num-col">Base lead</th>
+                    </tr>
+                  </thead>
+                  <tbody id="materials-list"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="surface-card" aria-labelledby="calculator-heading">
+              <h3 id="calculator-heading" class="card-title">True-volume &amp; orientation calculator</h3>
+              <p class="card-subtitle">Runs directly in your browser without any AI provider key.</p>
+
+              <form id="quote-form" class="quote-form" novalidate>
+                <div class="field-row">
+                  <label for="dim-x" class="field-label">
+                    <span>Oriented X (mm)</span>
+                    <input id="dim-x" name="sizeXmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+                  </label>
+                  <label for="dim-y" class="field-label">
+                    <span>Oriented Y (mm)</span>
+                    <input id="dim-y" name="sizeYmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+                  </label>
+                  <label for="dim-z" class="field-label">
+                    <span>Build height Z (mm)</span>
+                    <input id="dim-z" name="sizeZmm" type="number" step="0.001" min="0.001" max="5000" value="20" required>
+                  </label>
+                </div>
+                <div class="field-row">
+                  <label for="volume-cm3" class="field-label">
+                    <span>True mesh volume (cm&sup3;)</span>
+                    <input id="volume-cm3" name="volumeCm3" type="number" step="0.001" min="0" max="100000" value="8" required>
+                  </label>
+                  <label for="overhang-mm2" class="field-label">
+                    <span>Overhang excl. base (mm&sup2;)</span>
+                    <input id="overhang-mm2" name="overhangAreaMm2" type="number" step="0.001" min="0" max="50000000" value="0" required>
+                  </label>
+                  <label for="orientation-select" class="field-label">
+                    <span>Build orientation</span>
+                    <select id="orientation-select" name="orientationId"></select>
+                  </label>
+                </div>
+                <div class="field-row">
+                  <label for="material-select" class="field-label">
+                    <span>Synthetic material</span>
+                    <select id="material-select" name="materialId"></select>
+                  </label>
+                  <label for="quantity-input" class="field-label">
+                    <span>Quantity</span>
+                    <input id="quantity-input" name="quantity" type="number" step="1" min="1" max="100" value="1" required>
+                  </label>
+                  <label class="checkbox-label" for="volume-reliable">
+                    <input id="volume-reliable" name="volumeReliable" type="checkbox" checked>
+                    <span>Watertight mesh</span>
+                  </label>
+                </div>
+                <div>
+                  <button id="evaluate-btn" type="submit" class="pill-btn">Evaluate printability &amp; quote</button>
+                </div>
+                <p id="quote-error" class="error-banner" role="alert" hidden></p>
+              </form>
+
+              <div id="quote-result" class="result-panel" aria-live="polite">
+                <h4 class="sub-heading">Evaluation output</h4>
+                <dl class="metric-table">
+                  <div class="metric-row">
+                    <dt>Status &amp; envelope</dt>
+                    <dd>
+                      <div id="result-status" class="metric-primary">&mdash;</div>
+                      <div id="result-dimensions" class="metric-detail tabular">&mdash;</div>
+                      <div id="result-clearance" class="metric-detail tabular">&mdash;</div>
+                      <small id="note-envelope" class="not-measured">&mdash;</small>
+                    </dd>
+                  </div>
+
+                  <div class="metric-row">
+                    <dt>Volume &amp; orientation</dt>
+                    <dd>
+                      <div id="result-orientation" class="metric-primary">&mdash;</div>
+                      <div id="result-true-volume" class="metric-detail tabular">&mdash;</div>
+                      <div id="result-overhang" class="metric-detail tabular">&mdash;</div>
+                      <small id="note-volume-orient" class="not-measured">&mdash;</small>
+                    </dd>
+                  </div>
+
+                  <div class="metric-row">
+                    <dt>Synthetic quote</dt>
+                    <dd>
+                      <div id="result-quote" class="metric-primary tabular">&mdash;</div>
+                      <div id="result-breakdown" class="metric-detail tabular">&mdash;</div>
+                      <div id="result-rule-check" class="metric-detail">&mdash;</div>
+                      <div id="result-label" class="metric-badge-line">&mdash;</div>
+                      <small id="note-quote" class="not-measured">&mdash;</small>
+                    </dd>
+                  </div>
+                </dl>
+                <ul id="result-issues" class="issues-list"></ul>
+              </div>
+            </section>
+          </div>
+
+          <!-- Collapsible Details: 4-Column Expandable DfAM Rules -->
+          <section id="rules-section" class="surface-card reveal" aria-labelledby="rules-heading">
+            <h3 id="rules-heading" class="card-title">Sourced open-access DfAM rules</h3>
+            <p class="card-subtitle">Loaded dynamically from <code>workshop-config.json</code> and <code>data/dfam-design-rules.json</code>. Expand Details to inspect limits, evidence types, and DOI links.</p>
+            <details id="rules-details" class="details-disclosure">
+              <summary class="details-summary">
+                <span>Details</span>
+                <span class="details-meta">18 sourced DfAM entries &middot; click any row for condition &amp; process</span>
+              </summary>
+              <div class="table-wrap rules-table-wrap" role="region" tabindex="0" aria-label="Sourced DfAM design rules">
+                <table class="data-table rules-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Rule</th>
+                      <th scope="col">Limit</th>
+                      <th scope="col">Evidence</th>
+                      <th scope="col">Source</th>
+                    </tr>
+                  </thead>
+                  <tbody id="design-rules-body"></tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+        </div>
+      </section>
+
+      <!-- 5. High-Contrast Black Agent Band -->
+      <section id="assistant" class="band band-dark assistant-band" aria-labelledby="assistant-heading">
+        <div class="container assistant-inner">
+          <div class="assistant-intro reveal">
+            <p class="eyebrow">Open Agentic Web &middot; Peer Origin</p>
+            <h2 id="assistant-heading" class="section-title">Ask Synthetic Additive Workshop.</h2>
+            <p class="assistant-lead">
+              Ask about synthetic envelope limits, material rates, sourced open-access DfAM rules, or deterministic demo quotes.
             </p>
+            <div class="assistant-peer-pills" aria-label="Origin status">
+              <span class="peer-pill">
+                <span class="peer-dot" data-state="online" aria-hidden="true"></span>
+                <span>Peer workshop origin</span>
+              </span>
+            </div>
           </div>
-          <div class="assistant-peer-pills" aria-label="Origin role">
-            <span class="peer-pill">
-              <span class="peer-dot" data-state="online" aria-hidden="true"></span>
-              <span>Peer workshop origin</span>
-            </span>
+
+          <div class="assistant-shell">
+            <p class="assistant-note">
+              Your messages and this page's data go only to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens. Without an API key, use the deterministic calculator above directly &mdash; no scripted or fake agent replies are used.
+            </p>
+
+            <div class="prompt-suggestions" role="group" aria-label="Suggested prompts">
+              <span class="prompt-suggestions-label">Try asking</span>
+              <div class="prompt-chips">
+                <button type="button" class="prompt-chip" data-prompt="What build envelope limits and synthetic materials are available here?">Envelope &amp; synthetic materials</button>
+                <button type="button" class="prompt-chip" data-prompt="Which sourced DfAM rules apply to this workshop?">Which DfAM rules apply?</button>
+                <button type="button" class="prompt-chip" data-prompt="Evaluate a 40 x 30 x 20 mm watertight part with 24 cm3 true volume, 0 mm2 overhang, in +Z_UP orientation.">Evaluate a 40 &times; 30 &times; 20 mm part</button>
+              </div>
+            </div>
+
+            <p id="assistant-status" class="status-caption" role="status">Connecting the assistant&hellip; If this message stays, the assistant could not load. You can still use the page directly.</p>
+
+            <div id="agent-app">
+              <div data-ns-slot="header"></div>
+              <div class="assistant-panels">
+                <div data-ns-slot="chat"></div>
+                <div data-ns-slot="agents"></div>
+              </div>
+              <div data-ns-slot="settings"></div>
+            </div>
           </div>
-        </div>
-
-        <p class="assistant-note">
-          Your messages and this page's data go only to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens. Without an API key, use the deterministic calculator above directly — no scripted or fake agent replies are used.
-        </p>
-
-        <div class="prompt-suggestions" role="group" aria-label="Suggested prompts">
-          <span class="prompt-suggestions-label">Try asking</span>
-          <div class="prompt-chips">
-            <button type="button" class="prompt-chip" data-prompt="What build envelope limits and synthetic materials are available here?">Envelope &amp; synthetic materials</button>
-            <button type="button" class="prompt-chip" data-prompt="Which sourced DfAM rules apply to this workshop?">Which DfAM rules apply?</button>
-            <button type="button" class="prompt-chip" data-prompt="Evaluate a 40 x 30 x 20 mm watertight part with 24 cm3 true volume, 0 mm2 overhang, in +Z_UP orientation.">Evaluate a 40 &times; 30 &times; 20 mm part</button>
-          </div>
-        </div>
-
-        <p id="assistant-status" class="status-caption" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-
-        <div id="agent-app">
-          <div data-ns-slot="header"></div>
-          <div class="assistant-panels">
-            <div data-ns-slot="chat"></div>
-            <div data-ns-slot="agents"></div>
-          </div>
-          <div data-ns-slot="settings"></div>
         </div>
       </section>
     </main>
@@ -271,12 +370,15 @@
     <footer class="site-footer">
       <div class="container footer-inner">
         <p class="footer-honesty">
-          <strong>Synthetic demo notice:</strong> This workshop is a static Open Agentic Web peer origin using deterministic synthetic rates — not a real commercial additive facility. No real machine or laser parameters are used.
+          <strong>Synthetic demo notice:</strong> This workshop is a static Open Agentic Web peer origin using deterministic synthetic rates &mdash; not a real commercial additive facility. No real machine or laser parameters are used.
         </p>
-        <div class="footer-links">
+        <div class="footer-bar">
           <span>MIT License</span>
-          <a href="#how-it-works">How it works</a>
-          <a href="https://github.com/cognizant-ai-labs/agentic-web" target="_blank" rel="noopener noreferrer">Open Agentic Web spec</a>
+          <div class="footer-links">
+            <a href="#how-it-works">How it works</a>
+            <a href="#rules-section">DfAM rules</a>
+            <a href="https://github.com/cognizant-ai-labs/agentic-web" target="_blank" rel="noopener noreferrer">Open Agentic Web</a>
+          </div>
         </div>
       </div>
     </footer>

@@ -41,8 +41,8 @@ export class StlViewer {
     }
     try {
       const THREE = await import("../lib/three-0.170.0/three.module.min.js");
-      const width = Math.max(240, this.containerEl.clientWidth || 560);
-      const height = Math.max(260, Math.min(380, Math.round(width * 0.62)));
+      const width = Math.max(240, this.containerEl.clientWidth || 720);
+      const height = Math.max(280, Math.min(440, Math.round(width * 0.46)));
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(width, height, false);
@@ -88,7 +88,7 @@ export class StlViewer {
     if (!this.THREE || !this.renderer || !this.scene) return;
     const isDark = typeof window !== "undefined"
       && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches;
-    this.renderer.setClearColor(isDark ? 0x1a1d22 : 0xf8f8fa, 1);
+    this.renderer.setClearColor(isDark ? 0x161617 : 0xf5f5f7, 1);
     if (this.plateGrid) {
       this.scene.remove(this.plateGrid);
       this.plateGrid.geometry?.dispose?.();
@@ -116,8 +116,8 @@ export class StlViewer {
     if (typeof ResizeObserver === "function" && this.containerEl) {
       const ro = new ResizeObserver(() => {
         if (!this.ready || !this.containerEl) return;
-        const w = Math.max(240, this.containerEl.clientWidth || 560);
-        const h = Math.max(260, Math.min(380, Math.round(w * 0.62)));
+        const w = Math.max(240, this.containerEl.clientWidth || 720);
+        const h = Math.max(280, Math.min(440, Math.round(w * 0.46)));
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(w, h, false);

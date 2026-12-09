@@ -12,349 +12,438 @@
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
 
-    <header class="site-header">
-      <div class="container">
-        <div class="top-bar">
-          <div class="brand-group">
-            <span class="brand-mark" aria-hidden="true"></span>
-            <div class="brand-copy">
-              <span class="brand-name">Synthetic STL Design Studio</span>
-              <span class="brand-identity">Client-side STL geometry analysis &amp; DfAM inspection</span>
-            </div>
-          </div>
-          <div class="header-meta">
-            <span class="demo-badge" title="Synthetic quotes and sample solids; no real machine or process parameters">SYNTHETIC DEMO</span>
-            <nav class="top-nav" aria-label="Page sections">
-              <a href="#workspace">Workspace</a>
-              <a href="#rules-heading">Rules</a>
-              <a href="#assistant">Assistant</a>
-            </nav>
-          </div>
+    <header class="global-nav-bar">
+      <div class="container nav-inner">
+        <div class="nav-brand">
+          <a href="#hero" class="brand-link">Design Studio</a>
+          <span class="demo-badge" title="Synthetic quotes and sample solids; no real machine or process parameters">SYNTHETIC DEMO</span>
         </div>
-
-        <div class="hero">
-          <h1 class="hero-title">Inspect STL printability locally, then request quotes from two workshops.</h1>
-          <p class="hero-subtitle">
-            Deterministic mesh geometry runs in your browser with zero AI keys — your CAD file never leaves this tab, and partner workshops see only the measurements you approve.
-          </p>
-          <div class="hero-actions">
-            <button id="hero-analyze-btn" type="button" class="btn-primary">Analyze sample part</button>
-            <a class="btn-secondary" href="#assistant">Open assistant</a>
-          </div>
-        </div>
-
-        <ol id="how-it-works" class="flow-steps" aria-label="Three-step workflow">
-          <li class="flow-step">
-            <span class="step-num" aria-hidden="true">01</span>
-            <div>
-              <strong>Load part</strong>
-              <span>Pick a built-in synthetic solid or open a local ASCII/Binary STL.</span>
-            </div>
-          </li>
-          <li class="flow-step">
-            <span class="step-num" aria-hidden="true">02</span>
-            <div>
-              <strong>DfAM analysis</strong>
-              <span>Measure bounds, watertightness, signed volume, wall thickness, and 6 orientations.</span>
-            </div>
-          </li>
-          <li class="flow-step">
-            <span class="step-num" aria-hidden="true">03</span>
-            <div>
-              <strong>Quotes from two workshops</strong>
-              <span>Compare synthetic quotes across two consent-gated workshop origins.</span>
-            </div>
-          </li>
-        </ol>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#workspace">Workspace</a>
+          <a href="#rules-section">Rules</a>
+          <a href="#assistant">Assistant</a>
+          <a href="#how-it-works">How it works</a>
+        </nav>
+        <button id="nav-analyze-btn" type="button" class="pill-btn pill-btn-sm">Analyze sample</button>
       </div>
     </header>
 
-    <main id="main-content" class="container page-stack">
-      <div id="workspace" class="workspace-grid">
-        <section class="card stage-card" aria-labelledby="preview-heading">
-          <div class="section-head">
-            <div>
-              <h2 id="preview-heading">3D orientation &amp; overhang preview</h2>
-              <p class="section-caption">Amber faces mark non-base overhangs above 45&deg;.</p>
-            </div>
-            <button id="reset-view-btn" type="button" class="btn-ghost btn-sm">Reset camera</button>
+    <main id="main-content">
+      <!-- 1. Hero -->
+      <section id="hero" class="band band-white hero-band">
+        <div class="container hero-inner">
+          <p class="eyebrow">Synthetic STL Design Studio &middot; Client-side DfAM</p>
+          <h1 class="hero-title">Inspect it locally.<br>Quote it from two workshops.</h1>
+          <p class="hero-subtitle">
+            Deterministic STL mesh geometry runs directly in your browser with zero AI keys &mdash; then two consent-gated workshop origins return synthetic quotes.
+          </p>
+          <div class="hero-actions">
+            <button id="hero-analyze-btn" type="button" class="pill-btn">Analyze sample part</button>
+            <a class="link-chevron" href="#how-it-works">How it works <span aria-hidden="true">&rsaquo;</span></a>
           </div>
 
-          <div id="viewer-canvas-wrap" class="viewer-canvas-wrap">
-            <p id="viewer-status" class="viewer-status">3D preview initializes in WebGL-capable browsers.</p>
+          <div class="hero-stage" aria-labelledby="preview-heading">
+            <div class="stage-bar">
+              <div class="stage-bar-copy">
+                <h2 id="preview-heading" class="stage-title">3D orientation &amp; overhang preview</h2>
+                <span class="stage-caption">Drag or press arrow keys to orbit &middot; Amber faces mark non-base overhangs above 45&deg;</span>
+              </div>
+              <button id="reset-view-btn" type="button" class="pill-btn-subtle">Reset camera</button>
+            </div>
+            <div id="viewer-canvas-wrap" class="viewer-canvas-wrap">
+              <p id="viewer-status" class="viewer-status">3D preview initializes in WebGL-capable browsers.</p>
+            </div>
+            <div class="stage-footnotes">
+              <p id="viewer-license" class="not-measured">3D preview powered by locally bundled three.js v0.170.0 (MIT License &mdash; lib/three-0.170.0/LICENSE).</p>
+              <small id="note-preview" class="not-measured">Not measured: 3D shading does not simulate slicer layer lines, toolpaths, or physical surface finish.</small>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Vision Statement -->
+      <section id="how-it-works" class="band band-alt statement-band">
+        <div class="container statement-inner reveal">
+          <p class="eyebrow">Privacy by architecture</p>
+          <h2 class="statement-title">
+            Your CAD never leaves this tab.
+            <span class="statement-muted">Every triangle is measured locally in your browser. Linked workshops receive only the dimensions, volume, and overhang numbers you approve on a consent card.</span>
+          </h2>
+        </div>
+      </section>
+
+      <!-- 3. Asymmetric 4-Card Bento Grid -->
+      <section class="band band-white bento-band" aria-labelledby="bento-heading">
+        <div class="container">
+          <div class="section-intro reveal">
+            <p class="eyebrow">Built for verifiable geometry</p>
+            <h2 id="bento-heading" class="section-title">Four capabilities. Zero hidden servers.</h2>
           </div>
 
-          <div class="viewer-footnotes">
-            <p id="viewer-license" class="not-measured">3D preview powered by locally bundled three.js v0.170.0 (MIT License — lib/three-0.170.0/LICENSE).</p>
-            <small id="note-preview" class="not-measured">Not measured: 3D shading does not simulate slicer layer lines, toolpaths, or physical surface finish.</small>
+          <div class="bento-grid">
+            <article class="bento-card bento-wide reveal">
+              <div class="bento-copy">
+                <span class="bento-kicker">Local STL analysis</span>
+                <h3>Up to 100,000 triangles.</h3>
+                <p>ASCII and Binary STL parsing in a Web Worker: edge-matched watertightness, signed volume reliability, BVH wall thickness, and six build orientations.</p>
+              </div>
+              <div class="bento-visual" aria-hidden="true">
+                <svg viewBox="0 0 260 130" class="bento-svg" role="presentation">
+                  <g fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.22">
+                    <path d="M20 105 L130 124 L240 105 L130 86 Z"/>
+                    <path d="M56 99 L166 118 M92 92 L202 111 M56 111 L166 92 M92 118 L202 99"/>
+                  </g>
+                  <polygon points="130,22 192,48 192,92 130,114 68,92 68,48" fill="var(--color-accent)" fill-opacity="0.12" stroke="var(--color-accent)" stroke-width="1.8"/>
+                  <polyline points="68,48 130,72 192,48" fill="none" stroke="var(--color-accent)" stroke-width="1.8"/>
+                  <line x1="130" y1="72" x2="130" y2="114" stroke="var(--color-accent)" stroke-width="1.8"/>
+                  <text x="198" y="74" font-size="11" fill="currentColor" opacity="0.65" font-family="ui-monospace, monospace">Z mm</text>
+                </svg>
+              </div>
+            </article>
+
+            <article class="bento-card bento-narrow reveal">
+              <div class="bento-copy">
+                <span class="bento-kicker">Sourced DfAM rules</span>
+                <h3>18 rules. Real DOIs.</h3>
+                <p>17 thresholds verbatim-verified against open-access papers, plus 1 unretrieved rule kept honestly unnumbered.</p>
+              </div>
+              <div class="bento-visual" aria-hidden="true">
+                <svg viewBox="0 0 200 110" class="bento-svg" role="presentation">
+                  <rect x="20" y="14" width="160" height="24" rx="12" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.14"/>
+                  <circle cx="36" cy="26" r="4" fill="var(--color-accent)"/>
+                  <text x="48" y="30" font-size="10.5" fill="currentColor" opacity="0.8" font-family="ui-monospace, monospace">DFAM-FFF-WALL-MIN</text>
+                  <rect x="20" y="46" width="160" height="24" rx="12" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.14"/>
+                  <circle cx="36" cy="58" r="4" fill="var(--color-accent)"/>
+                  <text x="48" y="62" font-size="10.5" fill="currentColor" opacity="0.8" font-family="ui-monospace, monospace">DFAM-LPBF-GAP-MIN</text>
+                  <rect x="20" y="78" width="160" height="24" rx="12" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.14"/>
+                  <circle cx="36" cy="90" r="4" fill="currentColor" opacity="0.35"/>
+                  <text x="48" y="94" font-size="10.5" fill="currentColor" opacity="0.55" font-family="ui-monospace, monospace">SLA-ESCAPE · n/a</text>
+                </svg>
+              </div>
+            </article>
+
+            <article class="bento-card bento-narrow reveal">
+              <div class="bento-copy">
+                <span class="bento-kicker">Consent-gated agents</span>
+                <h3>Zero silent peer calls.</h3>
+                <p>Every cross-origin request pauses on a visible consent card with SHA-256 partner bundle fingerprint checking.</p>
+              </div>
+              <div class="bento-visual" aria-hidden="true">
+                <svg viewBox="0 0 200 110" class="bento-svg" role="presentation">
+                  <rect x="18" y="20" width="164" height="70" rx="16" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.16"/>
+                  <text x="34" y="45" font-size="11" font-weight="600" fill="currentColor">Allow peer call?</text>
+                  <rect x="34" y="58" width="60" height="20" rx="10" fill="var(--color-accent)"/>
+                  <text x="64" y="71.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="#ffffff">Allow</text>
+                  <rect x="102" y="58" width="64" height="20" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.3"/>
+                  <text x="134" y="71.5" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.8">Decline</text>
+                </svg>
+              </div>
+            </article>
+
+            <article class="bento-card bento-wide reveal">
+              <div class="bento-copy">
+                <span class="bento-kicker">Synthetic quotes from two workshops</span>
+                <h3>250 mm standard. 180 mm precision.</h3>
+                <p>Compare deterministic synthetic pricing across two independent workshop origins using true mesh volume, build height, overhang, and support estimates.</p>
+              </div>
+              <div class="bento-visual" aria-hidden="true">
+                <svg viewBox="0 0 260 120" class="bento-svg" role="presentation">
+                  <rect x="16" y="18" width="104" height="84" rx="16" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.15"/>
+                  <text x="30" y="44" font-size="10" fill="currentColor" opacity="0.6">Additive Origin</text>
+                  <text x="30" y="68" font-size="17" font-weight="600" fill="currentColor">250 mm</text>
+                  <text x="30" y="86" font-size="10" fill="var(--color-accent-link)" font-family="ui-monospace, monospace">FFF &gt;= 1.0 mm</text>
+                  <rect x="140" y="18" width="104" height="84" rx="16" fill="var(--color-surface-raised)" stroke="currentColor" stroke-opacity="0.15"/>
+                  <text x="154" y="44" font-size="10" fill="currentColor" opacity="0.6">Precision Origin</text>
+                  <text x="154" y="68" font-size="17" font-weight="600" fill="currentColor">180 mm</text>
+                  <text x="154" y="86" font-size="10" fill="var(--color-accent-link)" font-family="ui-monospace, monospace">LPBF &gt;= 0.4 mm</text>
+                </svg>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Workspace Band -->
+      <section id="workspace" class="band band-alt workspace-band">
+        <div class="container workspace-stack">
+          <div class="section-intro reveal">
+            <p class="eyebrow">Workspace</p>
+            <h2 class="section-title">Measure every solid with deterministic precision.</h2>
           </div>
 
-          <div class="controls-dock" aria-labelledby="loader-heading">
-            <h3 id="loader-heading" class="sub-heading">Part &amp; inspection settings</h3>
+          <div class="workspace-grid">
+            <!-- Controls Card -->
+            <section class="surface-card" aria-labelledby="loader-heading">
+              <h3 id="loader-heading" class="card-title">Part &amp; inspection controls</h3>
+              <p class="card-subtitle">Load a built-in synthetic solid, drop a local STL, or change unit and orientation.</p>
 
-            <div class="sample-bar">
-              <label for="sample-select" class="field-label">
-                <span>Built-in synthetic STL sample</span>
-                <select id="sample-select"></select>
-              </label>
-              <button id="load-sample-btn" type="button" class="btn-primary">Analyze sample</button>
-            </div>
+              <div class="controls-stack">
+                <div class="sample-bar">
+                  <label for="sample-select" class="field-label">
+                    <span>Built-in synthetic STL sample</span>
+                    <select id="sample-select"></select>
+                  </label>
+                  <button id="load-sample-btn" type="button" class="pill-btn">Analyze sample</button>
+                </div>
 
-            <div class="field-row">
-              <label for="unit-select" class="field-label">
-                <span>Coordinate unit</span>
-                <select id="unit-select"></select>
-              </label>
-              <label for="orientation-select" class="field-label">
-                <span>Build orientation</span>
-                <select id="orientation-select"></select>
-              </label>
-              <label for="slice-step-select" class="field-label">
-                <span>Nominal slice step</span>
-                <select id="slice-step-select"></select>
-              </label>
-            </div>
+                <div class="field-row">
+                  <label for="unit-select" class="field-label">
+                    <span>Coordinate unit</span>
+                    <select id="unit-select"></select>
+                  </label>
+                  <label for="orientation-select" class="field-label">
+                    <span>Build orientation</span>
+                    <select id="orientation-select"></select>
+                  </label>
+                  <label for="slice-step-select" class="field-label">
+                    <span>Nominal slice step</span>
+                    <select id="slice-step-select"></select>
+                  </label>
+                </div>
 
-            <div class="upload-row">
-              <label for="stl-file-input" class="field-label">
-                <span>Local .stl file (ASCII or Binary, max 100,000 triangles)</span>
-                <input id="stl-file-input" type="file" accept=".stl">
-              </label>
-            </div>
-
-            <details class="disclosure">
-              <summary>Paste ASCII STL text</summary>
-              <form id="ascii-form" class="ascii-form" novalidate>
-                <label for="ascii-name-input" class="field-label">
-                  <span>Part label</span>
-                  <input id="ascii-name-input" type="text" maxlength="80" value="Custom ASCII STL">
+                <label for="stl-file-input" class="field-label">
+                  <span>Local .stl file (ASCII or Binary, max 100,000 triangles)</span>
+                  <input id="stl-file-input" type="file" accept=".stl">
                 </label>
-                <label for="ascii-stl-input" class="field-label">
-                  <span>ASCII STL content</span>
-                  <textarea id="ascii-stl-input" rows="4" placeholder="solid part&#10;  facet normal 0 0 1&#10;...&#10;endsolid part"></textarea>
-                </label>
-                <button id="inspect-ascii-btn" type="submit" class="btn-secondary">Analyze pasted ASCII STL</button>
-              </form>
+
+                <details class="inline-disclosure">
+                  <summary>Paste ASCII STL text</summary>
+                  <form id="ascii-form" class="ascii-form" novalidate>
+                    <label for="ascii-name-input" class="field-label">
+                      <span>Part label</span>
+                      <input id="ascii-name-input" type="text" maxlength="80" value="Custom ASCII STL">
+                    </label>
+                    <label for="ascii-stl-input" class="field-label">
+                      <span>ASCII STL content</span>
+                      <textarea id="ascii-stl-input" rows="4" placeholder="solid part&#10;  facet normal 0 0 1&#10;...&#10;endsolid part"></textarea>
+                    </label>
+                    <button id="inspect-ascii-btn" type="submit" class="pill-btn-subtle">Analyze pasted ASCII STL</button>
+                  </form>
+                </details>
+
+                <p id="worker-status" class="status-caption" role="status">Analyzer ready (runs in Web Worker when supported).</p>
+                <p id="stl-error" class="error-banner" role="alert" hidden></p>
+              </div>
+
+              <div id="partner-info" class="partner-box">
+                <div class="partner-head">
+                  <h4>Linked partner workshops</h4>
+                  <span class="pill-tag">Consent-gated</span>
+                </div>
+                <p class="partner-copy">
+                  Only the active orientation's dimensions, true volume (<code>volumeReliable</code>), overhang area, support volume, and minimum wall thickness leave this tab after explicit approval.
+                </p>
+                <ul class="peer-list">
+                  <li class="peer-item">
+                    <span class="peer-dot" data-peer-dot="print-workshop" aria-hidden="true"></span>
+                    <div class="peer-meta">
+                      <a id="workshop-link" href="http://localhost:8081/">Synthetic Additive Workshop</a>
+                      <span class="peer-spec">250 &times; 250 &times; 250 mm synthetic envelope</span>
+                    </div>
+                    <span class="peer-state" id="peer-status-print-workshop">Linked peer</span>
+                  </li>
+                  <li class="peer-item">
+                    <span class="peer-dot" data-peer-dot="precision-workshop" aria-hidden="true"></span>
+                    <div class="peer-meta">
+                      <a id="precision-workshop-link" href="http://[::1]:8083/">Synthetic Precision Workshop</a>
+                      <span class="peer-spec">180 &times; 180 &times; 200 mm fine-feature envelope</span>
+                    </div>
+                    <span class="peer-state" id="peer-status-precision-workshop">Linked peer</span>
+                  </li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- Analysis Results Card -->
+            <section class="surface-card" aria-labelledby="measurement-heading">
+              <h3 id="measurement-heading" class="card-title">Deterministic mesh analysis</h3>
+              <p class="card-subtitle">Canonical millimetre measurements with explicit "Not measured" boundaries.</p>
+
+              <dl class="metric-table">
+                <div class="metric-row">
+                  <dt>Part &amp; mesh</dt>
+                  <dd>
+                    <div id="part-name" class="metric-primary">&mdash;</div>
+                    <div id="part-source" class="metric-detail">&mdash;</div>
+                    <div class="metric-detail tabular">Format: <span id="stl-format">&mdash;</span> &middot; Triangles: <span id="triangle-count">&mdash;</span> (limit 100,000)</div>
+                    <small id="note-mesh" class="not-measured">&mdash;</small>
+                  </dd>
+                </div>
+
+                <div class="metric-row">
+                  <dt>Units &amp; bounds</dt>
+                  <dd>
+                    <div id="selected-unit-label" class="metric-primary">&mdash;</div>
+                    <div id="unit-bounds-size" class="metric-detail tabular">&mdash;</div>
+                    <div class="metric-detail tabular">Canonical mm &mdash; Min: <span id="bbox-min">&mdash;</span> &middot; Max: <span id="bbox-max">&mdash;</span> &middot; Size: <span id="bbox-size">&mdash;</span></div>
+                    <small id="note-bounds" class="not-measured">&mdash;</small>
+                  </dd>
+                </div>
+
+                <div class="metric-row">
+                  <dt>Watertightness</dt>
+                  <dd>
+                    <div id="watertight-status" class="metric-primary">&mdash;</div>
+                    <div id="watertight-edges" class="metric-detail tabular">&mdash;</div>
+                    <small id="note-watertight" class="not-measured">&mdash;</small>
+                  </dd>
+                </div>
+
+                <div class="metric-row">
+                  <dt>Signed volume</dt>
+                  <dd>
+                    <div id="volume-status" class="metric-primary tabular">&mdash;</div>
+                    <div id="volume-signed" class="metric-detail tabular">&mdash;</div>
+                    <div id="volume-reason" class="metric-detail">&mdash;</div>
+                    <small id="note-volume" class="not-measured">&mdash;</small>
+                  </dd>
+                </div>
+
+                <div class="metric-row">
+                  <dt>Minimum wall</dt>
+                  <dd>
+                    <div id="wall-thickness-status" class="metric-primary tabular">&mdash;</div>
+                    <div id="wall-thickness-meta" class="metric-detail tabular">&mdash;</div>
+                    <small id="wall-thickness-error-bound" class="not-measured">&mdash;</small>
+                    <small id="note-wall-thickness" class="not-measured">&mdash;</small>
+                  </dd>
+                </div>
+
+                <div class="metric-row">
+                  <dt>Orientation &amp; support</dt>
+                  <dd>
+                    <div id="selected-orientation-summary" class="metric-primary tabular">&mdash;</div>
+                    <div id="overhang-area" class="metric-detail tabular">&mdash;</div>
+                    <div id="base-contact-area" class="metric-detail tabular">&mdash;</div>
+                    <div id="support-volume" class="metric-detail tabular">&mdash;</div>
+                    <div id="layer-count-summary" class="metric-detail tabular">&mdash;</div>
+                    <small id="note-overhang" class="not-measured">&mdash;</small>
+                    <small id="note-support-volume" class="not-measured">&mdash;</small>
+                    <small id="note-layer-count" class="not-measured">&mdash;</small>
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          </div>
+
+          <!-- Six-Orientation Comparison -->
+          <section class="surface-card reveal" aria-labelledby="orientations-heading">
+            <h3 id="orientations-heading" class="card-title">Six-orientation comparison</h3>
+            <p class="card-subtitle">Unsupported overhang excludes build-plate contact faces (&gt;45&deg; threshold).</p>
+            <div class="table-wrap" role="region" tabindex="0" aria-label="Six-orientation comparison table">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Orientation</th>
+                    <th scope="col">Oriented X &times; Y &times; Z (mm)</th>
+                    <th scope="col" class="num-col">Z height (mm)</th>
+                    <th scope="col" class="num-col">Layers</th>
+                    <th scope="col" class="num-col">Base (mm&sup2;)</th>
+                    <th scope="col" class="num-col">Overhang (mm&sup2;)</th>
+                    <th scope="col" class="num-col">Support (cm&sup3;)</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="orientation-table-body"></tbody>
+              </table>
+            </div>
+            <small id="note-orientations" class="not-measured">&mdash;</small>
+          </section>
+
+          <!-- Collapsible Details: 4-Column Expandable DfAM Rules -->
+          <section id="rules-section" class="surface-card reveal" aria-labelledby="rules-heading">
+            <div class="rules-head">
+              <div>
+                <h3 id="rules-heading" class="card-title">Sourced open-access DfAM rules</h3>
+                <p class="card-subtitle">Loaded from <code>data/dfam-design-rules.json</code>. Expand Details to inspect limits, evidence types, conditions, and DOI sources.</p>
+              </div>
+            </div>
+            <details id="rules-details" class="details-disclosure">
+              <summary class="details-summary">
+                <span>Details</span>
+                <span class="details-meta">18 sourced DfAM entries &middot; click any row for condition &amp; process</span>
+              </summary>
+              <div class="table-wrap rules-table-wrap" role="region" tabindex="0" aria-label="Sourced DfAM design rules reference">
+                <table class="data-table rules-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Rule</th>
+                      <th scope="col">Limit</th>
+                      <th scope="col">Evidence</th>
+                      <th scope="col">Source</th>
+                    </tr>
+                  </thead>
+                  <tbody id="design-rules-body"></tbody>
+                </table>
+              </div>
             </details>
+          </section>
+        </div>
+      </section>
 
-            <p id="worker-status" class="status-caption" role="status">Analyzer ready (runs in Web Worker when supported).</p>
-            <p id="stl-error" class="error-banner" role="alert" hidden></p>
-          </div>
-        </section>
-
-        <section class="card results-card" aria-labelledby="measurement-heading">
-          <div class="section-head">
-            <div>
-              <h2 id="measurement-heading">Deterministic mesh analysis</h2>
-              <p class="section-caption">Measured locally in canonical millimetres with explicit units.</p>
-            </div>
-          </div>
-
-          <dl class="metric-table">
-            <div class="metric-row">
-              <dt>Part &amp; mesh</dt>
-              <dd>
-                <div id="part-name" class="metric-primary">—</div>
-                <div id="part-source" class="metric-detail">—</div>
-                <div class="metric-detail tabular">Format: <span id="stl-format">—</span> &middot; Triangles: <span id="triangle-count">—</span> (limit 100,000)</div>
-                <small id="note-mesh" class="not-measured">—</small>
-              </dd>
-            </div>
-
-            <div class="metric-row">
-              <dt>Units &amp; bounds</dt>
-              <dd>
-                <div id="selected-unit-label" class="metric-primary">—</div>
-                <div id="unit-bounds-size" class="metric-detail tabular">—</div>
-                <div class="metric-detail tabular">Canonical mm &mdash; Min: <span id="bbox-min">—</span> &middot; Max: <span id="bbox-max">—</span> &middot; Size: <span id="bbox-size">—</span></div>
-                <small id="note-bounds" class="not-measured">—</small>
-              </dd>
-            </div>
-
-            <div class="metric-row">
-              <dt>Watertightness</dt>
-              <dd>
-                <div id="watertight-status" class="metric-primary">—</div>
-                <div id="watertight-edges" class="metric-detail tabular">—</div>
-                <small id="note-watertight" class="not-measured">—</small>
-              </dd>
-            </div>
-
-            <div class="metric-row">
-              <dt>Signed volume</dt>
-              <dd>
-                <div id="volume-status" class="metric-primary tabular">—</div>
-                <div id="volume-signed" class="metric-detail tabular">—</div>
-                <div id="volume-reason" class="metric-detail">—</div>
-                <small id="note-volume" class="not-measured">—</small>
-              </dd>
-            </div>
-
-            <div class="metric-row">
-              <dt>Minimum wall thickness</dt>
-              <dd>
-                <div id="wall-thickness-status" class="metric-primary tabular">—</div>
-                <div id="wall-thickness-meta" class="metric-detail tabular">—</div>
-                <small id="wall-thickness-error-bound" class="not-measured">—</small>
-                <small id="note-wall-thickness" class="not-measured">—</small>
-              </dd>
-            </div>
-
-            <div class="metric-row">
-              <dt>Orientation &amp; support</dt>
-              <dd>
-                <div id="selected-orientation-summary" class="metric-primary tabular">—</div>
-                <div id="overhang-area" class="metric-detail tabular">—</div>
-                <div id="base-contact-area" class="metric-detail tabular">—</div>
-                <div id="support-volume" class="metric-detail tabular">—</div>
-                <div id="layer-count-summary" class="metric-detail tabular">—</div>
-                <small id="note-overhang" class="not-measured">—</small>
-                <small id="note-support-volume" class="not-measured">—</small>
-                <small id="note-layer-count" class="not-measured">—</small>
-              </dd>
-            </div>
-          </dl>
-
-          <div id="partner-info" class="partner-box">
-            <div class="partner-head">
-              <h3>Linked partner workshops</h3>
-              <span class="pill-subtle">Consent-gated</span>
-            </div>
-            <p class="partner-copy">
-              Only the active orientation's dimensions, true volume (<code>volumeReliable</code>), overhang area, support volume, and minimum wall thickness leave this tab — each workshop requires its own consent card. CAD geometry stays local.
+      <!-- 5. High-Contrast Black Agent Band -->
+      <section id="assistant" class="band band-dark assistant-band" aria-labelledby="assistant-heading">
+        <div class="container assistant-inner">
+          <div class="assistant-intro reveal">
+            <p class="eyebrow">Open Agentic Web &middot; Peer-to-Peer</p>
+            <h2 id="assistant-heading" class="section-title">Ask your Design Studio assistant.</h2>
+            <p class="assistant-lead">
+              Compare build orientations, query sourced DfAM rules, or request consent-gated quotes from both workshops.
             </p>
-            <ul class="peer-list">
-              <li class="peer-item">
+            <div class="assistant-peer-pills" aria-label="Connected peer workshops">
+              <span class="peer-pill">
                 <span class="peer-dot" data-peer-dot="print-workshop" aria-hidden="true"></span>
-                <div class="peer-meta">
-                  <a id="workshop-link" href="http://localhost:8081/">Synthetic Additive Workshop</a>
-                  <span class="peer-spec">250 &times; 250 &times; 250 mm synthetic envelope</span>
-                </div>
-                <span class="peer-state" id="peer-status-print-workshop">Linked peer</span>
-              </li>
-              <li class="peer-item">
+                <span>Additive Workshop</span>
+              </span>
+              <span class="peer-pill">
                 <span class="peer-dot" data-peer-dot="precision-workshop" aria-hidden="true"></span>
-                <div class="peer-meta">
-                  <a id="precision-workshop-link" href="http://[::1]:8083/">Synthetic Precision Workshop</a>
-                  <span class="peer-spec">180 &times; 180 &times; 200 mm fine-feature envelope</span>
-                </div>
-                <span class="peer-state" id="peer-status-precision-workshop">Linked peer</span>
-              </li>
-            </ul>
+                <span>Precision Workshop</span>
+              </span>
+            </div>
           </div>
-        </section>
-      </div>
 
-      <section class="card" aria-labelledby="orientations-heading">
-        <div class="section-head">
-          <div>
-            <h2 id="orientations-heading">Six-orientation comparison</h2>
-            <p class="section-caption">Unsupported overhang excludes build-plate contact faces (&gt;45&deg; threshold).</p>
-          </div>
-        </div>
-        <div class="table-wrap" role="region" tabindex="0" aria-label="Six-orientation comparison table">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Orientation</th>
-                <th scope="col">Oriented X &times; Y &times; Z (mm)</th>
-                <th scope="col" class="num-col">Z height (mm)</th>
-                <th scope="col" class="num-col">Synthetic layers</th>
-                <th scope="col" class="num-col">Base contact (mm&sup2;)</th>
-                <th scope="col" class="num-col">Overhang excl. base (mm&sup2;)</th>
-                <th scope="col" class="num-col">Est. support (cm&sup3;)</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            <tbody id="orientation-table-body"></tbody>
-          </table>
-        </div>
-        <small id="note-orientations" class="not-measured">—</small>
-      </section>
-
-      <section class="card" aria-labelledby="rules-heading">
-        <div class="section-head">
-          <div>
-            <h2 id="rules-heading">Sourced open-access DfAM rules</h2>
-            <p class="section-caption">
-              Loaded from <code>data/dfam-design-rules.json</code> with DOI links, evidence type, and scope. Entries marked <code>Not retrieved</code> carry no numeric threshold.
+          <div class="assistant-shell">
+            <p class="assistant-note">
+              Your messages and this page's measurements go only to the LLM provider you configure below. Cross-origin workshop calls require your explicit approval on a consent card. Without an API key, all STL analysis, 3D preview, and sourced rules above run locally &mdash; no scripted or fake agent replies are used.
             </p>
-          </div>
-        </div>
-        <div class="table-wrap" role="region" tabindex="0" aria-label="Sourced DfAM design rules reference">
-          <table class="data-table rules-table">
-            <thead>
-              <tr>
-                <th scope="col">Rule ID</th>
-                <th scope="col">Feature</th>
-                <th scope="col">Process &amp; material</th>
-                <th scope="col">Threshold</th>
-                <th scope="col">Evidence &amp; scope</th>
-                <th scope="col">Condition</th>
-                <th scope="col">Source match</th>
-                <th scope="col">Source (DOI)</th>
-              </tr>
-            </thead>
-            <tbody id="design-rules-body"></tbody>
-          </table>
-        </div>
-      </section>
 
-      <section id="assistant" class="card assistant" aria-labelledby="assistant-heading">
-        <div class="assistant-header">
-          <div>
-            <h2 id="assistant-heading">Ask Synthetic STL Design Studio</h2>
-            <p class="section-caption">
-              Switch samples or build orientations, inspect DfAM rules, or request consent-gated quotes from both workshops.
-            </p>
-          </div>
-          <div class="assistant-peer-pills" aria-label="Connected peer workshops">
-            <span class="peer-pill">
-              <span class="peer-dot" data-peer-dot="print-workshop" aria-hidden="true"></span>
-              <span>Additive Workshop</span>
-            </span>
-            <span class="peer-pill">
-              <span class="peer-dot" data-peer-dot="precision-workshop" aria-hidden="true"></span>
-              <span>Precision Workshop</span>
-            </span>
-          </div>
-        </div>
+            <div class="prompt-suggestions" role="group" aria-label="Suggested prompts">
+              <span class="prompt-suggestions-label">Try asking</span>
+              <div class="prompt-chips">
+                <button type="button" class="prompt-chip" data-prompt="Compare all six build orientations for this part and recommend the best one.">Compare build orientations for this part</button>
+                <button type="button" class="prompt-chip" data-prompt="Which sourced DfAM rules apply to the current part measurements?">Which DfAM rules apply?</button>
+                <button type="button" class="prompt-chip" data-prompt="Get synthetic printability quotes for the active part from both partner workshops and compare them.">Get quotes from both workshops</button>
+              </div>
+            </div>
 
-        <p class="assistant-note">
-          Your messages and this page's measurements go only to the LLM provider you configure below. Cross-origin workshop calls require your explicit approval on a consent card. Without an API key, all STL analysis, 3D preview, and sourced rules above run locally — no scripted or fake agent replies are used.
-        </p>
+            <p id="assistant-status" class="status-caption" role="status">Connecting the assistant&hellip; If this message stays, the assistant could not load. You can still use the page directly.</p>
 
-        <div class="prompt-suggestions" role="group" aria-label="Suggested prompts">
-          <span class="prompt-suggestions-label">Try asking</span>
-          <div class="prompt-chips">
-            <button type="button" class="prompt-chip" data-prompt="Compare all six build orientations for this part and recommend the best one.">Compare build orientations for this part</button>
-            <button type="button" class="prompt-chip" data-prompt="Which sourced DfAM rules apply to the current part measurements?">Which DfAM rules apply?</button>
-            <button type="button" class="prompt-chip" data-prompt="Get synthetic printability quotes for the active part from both partner workshops and compare them.">Get quotes from both workshops</button>
+            <div id="agent-app">
+              <div data-ns-slot="header"></div>
+              <div class="assistant-panels">
+                <div data-ns-slot="chat"></div>
+                <div data-ns-slot="agents"></div>
+              </div>
+              <div data-ns-slot="settings"></div>
+            </div>
           </div>
-        </div>
-
-        <p id="assistant-status" class="status-caption" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-
-        <div id="agent-app">
-          <div data-ns-slot="header"></div>
-          <div class="assistant-panels">
-            <div data-ns-slot="chat"></div>
-            <div data-ns-slot="agents"></div>
-          </div>
-          <div data-ns-slot="settings"></div>
         </div>
       </section>
     </main>
 
+    <!-- 6. Minimal Footer -->
     <footer class="site-footer">
       <div class="container footer-inner">
         <p class="footer-honesty">
-          <strong>Synthetic demo notice:</strong> All quotes, lead times, and envelopes are deterministic synthetic models. Linked workshops are static demo origins, not real commercial manufacturing services. CAD/STL files remain in your browser.
+          <strong>Synthetic demo notice:</strong> All quotes, lead times, and build envelopes are deterministic synthetic models. Linked workshops are static Open Agentic Web demo origins, not real commercial manufacturing services. CAD/STL files remain in your browser.
         </p>
-        <div class="footer-links">
+        <div class="footer-bar">
           <span>MIT License</span>
-          <a href="#how-it-works">How it works</a>
-          <a href="https://github.com/cognizant-ai-labs/agentic-web" target="_blank" rel="noopener noreferrer">Open Agentic Web spec</a>
+          <div class="footer-links">
+            <a href="#how-it-works">How it works</a>
+            <a href="#rules-section">DfAM rules</a>
+            <a href="https://github.com/cognizant-ai-labs/agentic-web" target="_blank" rel="noopener noreferrer">Open Agentic Web</a>
+          </div>
         </div>
       </div>
     </footer>

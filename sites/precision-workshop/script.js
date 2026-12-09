@@ -75,14 +75,19 @@ class WorkshopPage {
       this.handleFormSubmit();
     });
 
-    const heroEvalBtn = document.getElementById("hero-evaluate-btn");
-    heroEvalBtn?.addEventListener("click", () => {
+    const runEvalAndScroll = () => {
       this.handleFormSubmit();
       if (typeof document !== "undefined") {
         const ws = document.getElementById("workspace");
         ws?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       }
-    });
+    };
+
+    const heroEvalBtn = document.getElementById("hero-evaluate-btn");
+    heroEvalBtn?.addEventListener("click", runEvalAndScroll);
+
+    const navEvalBtn = document.getElementById("nav-evaluate-btn");
+    navEvalBtn?.addEventListener("click", runEvalAndScroll);
   }
 
   /**
@@ -222,32 +227,56 @@ class WorkshopPage {
   }
 
   /**
-   * Render sourced open-access DfAM rules referenced across the repository.
+   * Render sourced open-access DfAM rules as a 4-column expandable table (Rule / Limit / Evidence / Source).
    */
   renderDesignRules() {
     const tbody = document.getElementById("design-rules-body");
     if (!tbody) return;
     const rows = WorkshopRules.listDesignRules(true).map((rule) => {
       const tr = document.createElement("tr");
-      const tdId = document.createElement("td");
-      tdId.textContent = rule.id;
-      const tdFeature = document.createElement("td");
-      tdFeature.textContent = rule.feature;
-      const tdProcMat = document.createElement("td");
-      tdProcMat.textContent = `${rule.process || rule.processFamily} — ${rule.material || "Not specified"}`;
-      const tdThresh = document.createElement("td");
-      tdThresh.textContent = rule.sourceMatchStatus === "found_in_source" && rule.value !== null
+
+      const tdRule = document.createElement("td");
+      tdRule.setAttribute("data-label", "Rule");
+      const det = document.createElement("details");
+      det.className = "rule-row-expand";
+      const sum = document.createElement("summary");
+      const idSpan = document.createElement("span");
+      idSpan.className = "rule-id-code";
+      idSpan.textContent = rule.id;
+      const featSpan = document.createElement("span");
+      featSpan.className = "rule-feature-name";
+      featSpan.textContent = rule.feature;
+      const hintSpan = document.createElement("span");
+      hintSpan.className = "rule-expand-hint";
+      hintSpan.textContent = "Show condition ›";
+      sum.append(idSpan, featSpan, hintSpan);
+
+      const meta = document.createElement("div");
+      meta.className = "rule-row-meta";
+      const procLine = document.createElement("div");
+      procLine.textContent = `Process & material: ${rule.process || rule.processFamily} — ${rule.material || "Not specified"}`;
+      const condLine = document.createElement("div");
+      condLine.textContent = `Condition: ${rule.condition}`;
+      const matchLine = document.createElement("div");
+      matchLine.textContent = `Source match: ${rule.sourceMatchLabel || (rule.sourceMatchStatus === "found_in_source" ? "Found in source" : "Not retrieved")}`;
+      meta.append(procLine, condLine, matchLine);
+      det.append(sum, meta);
+      tdRule.append(det);
+
+      const tdLimit = document.createElement("td");
+      tdLimit.setAttribute("data-label", "Limit");
+      tdLimit.textContent = rule.sourceMatchStatus === "found_in_source" && rule.value !== null
         ? `${rule.operator} ${rule.value} ${rule.unit}`
         : "Not retrieved (no number)";
+
       const tdEvidence = document.createElement("td");
+      tdEvidence.setAttribute("data-label", "Evidence");
       tdEvidence.textContent = rule.sourceMatchStatus === "found_in_source"
         ? `${rule.evidenceTypeLabel || rule.evidenceType} · ${rule.scopeLabel || rule.scope}`
         : "Not retrieved";
-      const tdCond = document.createElement("td");
-      tdCond.textContent = rule.condition;
-      const tdStatus = document.createElement("td");
-      tdStatus.textContent = rule.sourceMatchLabel || (rule.sourceMatchStatus === "found_in_source" ? "Found in source" : "Not retrieved");
+
       const tdSource = document.createElement("td");
+      tdSource.setAttribute("data-label", "Source");
       const uniqueDois = [...new Set((rule.sources || []).map((s) => s.doiOrUrl).filter(Boolean))];
       if (uniqueDois.length > 0) {
         uniqueDois.forEach((doiUrl, idx) => {
@@ -269,7 +298,8 @@ class WorkshopPage {
       } else {
         tdSource.textContent = "Not retrieved";
       }
-      tr.append(tdId, tdFeature, tdProcMat, tdThresh, tdEvidence, tdCond, tdStatus, tdSource);
+
+      tr.append(tdRule, tdLimit, tdEvidence, tdSource);
       return tr;
     });
     tbody.replaceChildren(...rows);

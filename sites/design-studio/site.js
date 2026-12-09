@@ -33,6 +33,7 @@ export class AssistantMount {
         AssistantMount.greet();
       }
       AssistantMount.wirePromptChips();
+      AssistantMount.initScrollReveals();
       void AssistantMount.checkPeerStatus();
       return booted.engine;
     } catch (error) {
@@ -40,6 +41,23 @@ export class AssistantMount {
       console.error("Assistant startup failed", error);
       return null;
     }
+  }
+
+  static initScrollReveals() {
+    if (typeof window === "undefined" || typeof IntersectionObserver !== "function") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const targets = document.querySelectorAll(".reveal");
+    if (!targets.length) return;
+    document.documentElement.classList.add("motion-enabled");
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      }
+    }, { threshold: 0.06, rootMargin: "0px 0px -24px 0px" });
+    for (const el of targets) observer.observe(el);
   }
 
   static wirePromptChips() {
