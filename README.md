@@ -43,6 +43,7 @@ tools/desk-kit/
   generate_workshop.mjs                Generates complete static agentic workshop sites from JSON config
   configs/*.json                       Print Workshop and Precision Workshop declarative configs
 scripts/
+  dev_stub_router.mjs                  Local keyless STUB router (explicitly labeled mock replies for interactive consent testing)
   generate_validation.mjs              Analytical geometry validation + 100k benchmark -> VALIDATION.md
   audit_agent_behavior.mjs             Fixed 8-question agent behavior & numeric grounding audit harness
   configure_deployment.mjs             Rewrites all 3 sites for local HTTP or prod HTTPS + rebuilds
@@ -78,6 +79,24 @@ node vendor/agentic-web/skills/agentify-website/scripts/serve_site.mjs sites/pre
 If port `8080` is occupied locally, adjust `config/deployment.local.json` and run `node scripts/configure_deployment.mjs --config config/deployment.local.json`.
 
 Note on BYOK chat: Both sites' STL analyzers, 3D viewer, sourced DfAM tables, and workshop calculators run deterministically without any API key. When you connect an API key in **AI model settings**, your chat messages and page data read by `website_*` tools are sent directly to your chosen OpenAI-compatible CORS-enabled provider (never to `.env`, and never to peer workshops). After testing locally, click **Delete setup** under **Advanced settings (optional)** and close the tab.
+
+## Keyless Interactive Browser Testing (Local STUB Router)
+
+If you want to inspect the live browser chat loop, tool calls, and cross-origin **Consent Cards** without spending a real API key, run the local explicitly labeled stub router alongside the three sites (`X-Nsdeploy-LLM-Route: mock` causes the unmodified runtime to display its amber `⚠ MOCK LLM — no real model` badge):
+
+> [!WARNING]
+> `scripts/dev_stub_router.mjs` is **NOT an AI model** — every response is prefixed `[STUB — scripted local replies, NOT a real AI model]` and only exercises deterministic UI tool wiring and consent cards for local testing. All deployed site manifests remain `"mock": false`.
+
+1. Start all 3 local origins in Terminals 1–3 as shown above, then start the stub router in **Terminal 4**:
+   ```powershell
+   node scripts/dev_stub_router.mjs
+   ```
+   This prints `Provider URL: http://127.0.0.1:8787/v1` and dummy key `stub-local-only`.
+2. Open `http://127.0.0.1:8080/`, scroll to **Ask Synthetic STL Design Studio**, open **⚙ AI model settings → Advanced settings (optional)**, enter:
+   - **API key:** `stub-local-only`
+   - **Provider URL:** `http://127.0.0.1:8787/v1`
+3. Click **Save and start**. Send `"Compare synthetic printability and quotes for this L-bracket across both workshops"` and inspect the two `<140`-char consent cards before clicking **Allow** or **Decline**.
+4. When done, click **Delete setup** under **Advanced settings (optional)** so the stub URL is not retained in browser storage.
 
 ## Official Skill Alignment Decisions (Keyless Mode & Dynamic Partner URLs)
 
