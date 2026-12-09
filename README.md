@@ -43,6 +43,7 @@ tools/desk-kit/
   generate_workshop.mjs                Generates complete static agentic workshop sites from JSON config
   configs/*.json                       Print Workshop and Precision Workshop declarative configs
 scripts/
+  build_deploy.mjs                     Generates clean gitignored dist/<site>/ bundles with HTTPS URLs & _headers
   dev_stub_router.mjs                  Local keyless STUB router (explicitly labeled mock replies for interactive consent testing)
   generate_validation.mjs              Analytical geometry validation + 100k benchmark -> VALIDATION.md
   audit_agent_behavior.mjs             Fixed 8-question agent behavior & numeric grounding audit harness
@@ -130,10 +131,10 @@ node scripts/audit_agent_behavior.mjs --mode stub
 
 ## Production HTTPS Deployment Workflow
 
-1. Deploy `sites/design-studio`, `sites/print-workshop`, and `sites/precision-workshop` to three distinct HTTPS static origins (e.g., three Netlify sites or static buckets honoring each site's `_headers` CORS and `sandbox-worker.js` CSP rules without `X-Frame-Options` blocking `/bridge/`).
-2. Copy `config/deployment.production.example.json` to an untracked `deployment.production.json` (or `.tmp`), replace all three `REPLACE_WITH_HTTPS_...` values with your live HTTPS origins, and run:
+1. Provision three **separate** HTTPS static origins (e.g., three Cloudflare Pages / Netlify projects respecting `_headers` CORS + `sandbox-worker.js` CSP without `X-Frame-Options` blocking `/bridge/`). Note that two paths under one `github.io` host are **not** separate origins — see [DESK_KIT.md](docs/DESK_KIT.md).
+2. Copy `config/deployment.production.example.json` to an untracked `deployment.production.json`, replace all three `REPLACE_WITH_HTTPS_...` values with your live HTTPS origins, and run `scripts/build_deploy.mjs` (which builds clean upload-ready `dist/<site>/` folders without altering tracked `sites/` or packaging `tests/` / `vendor/` / `*.hocon`):
    ```powershell
-   node scripts/configure_deployment.mjs --config deployment.production.json
+   node scripts/build_deploy.mjs --config deployment.production.json --out dist
    ```
-   This validates that every URL uses `https://` with no placeholders or duplicate origins, updates `allowed_peers`, `.hocon`, `partner-workshops.json`, `index.html`, `bridge-actions.js` `CALLERS`, `workshop-config.json`, and `links.json`, and rebuilds all three `.network.json` bundles.
-3. Re-deploy the rebuilt folders, verify cross-origin readiness with `check_partner.mjs` against both HTTPS workshops, and test a real BYOK comparison flow in the browser.
+   *(If you prefer updating `sites/` directly, run `node scripts/configure_deployment.mjs --config deployment.production.json` instead.)*
+3. Deploy `dist/design-studio`, `dist/print-workshop`, and `dist/precision-workshop` to their three HTTPS origins, verify cross-origin readiness with `check_partner.mjs` against both HTTPS workshops, and test a real BYOK comparison flow in the browser.
