@@ -5,6 +5,7 @@ import {
   SUPPORTED_UNITS,
   SYNTHETIC_STL_SAMPLES,
 } from "./js/stl-bounding-box.js";
+import { StlViewer } from "./js/stl-viewer.js";
 
 /**
  * Interactive controller for the Synthetic STL Design Studio page.
@@ -19,7 +20,17 @@ class DesignStudioPage {
     this.selectedOrientationId = null;
     this.activePayload = null;
     this.activePart = null;
+    this.viewer = typeof window !== "undefined"
+      ? new StlViewer({
+        containerEl: document.getElementById("viewer-canvas-wrap"),
+        statusEl: document.getElementById("viewer-status"),
+        resetBtn: document.getElementById("reset-view-btn"),
+      })
+      : null;
     this.init();
+    if (this.viewer) {
+      void this.viewer.mount();
+    }
   }
 
   /**
@@ -364,6 +375,7 @@ class DesignStudioPage {
     });
     tbody.replaceChildren(...rows);
     document.getElementById("note-orientations").textContent = a.notMeasured.orientations;
+    this.viewer?.update(this.activePayload, this.selectedUnit, this.selectedOrientationId);
   }
 
   /**

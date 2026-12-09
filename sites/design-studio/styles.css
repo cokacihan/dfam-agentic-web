@@ -191,6 +191,46 @@ button:hover {
   border-bottom: 1px solid var(--border);
 }
 
+.preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.preview-header h2 {
+  margin: 0;
+}
+
+.secondary-btn {
+  margin-top: 0;
+  padding: 6px 12px;
+  background: #e2e8f0;
+  color: var(--fg);
+}
+
+.secondary-btn:hover {
+  background: #cbd5e1;
+}
+
+.viewer-canvas-wrap {
+  min-height: 300px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.viewer-status {
+  margin: 12px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .partner-box {
   margin-top: 18px;
   padding: 14px;

@@ -1,18 +1,18 @@
-# Synthetic STL Design Studio & Additive Workshop (Open Agentic Web — Phase 1)
+# Synthetic STL Design Studio & Additive Workshop (Open Agentic Web — Phase 2)
 
 Two static, open agentic websites built in plain ES-module JavaScript and Node.js 24 according to the [Worldwide Agentic Web MVP Spec (Profile 0.3)](https://github.com/cognizant-ai-labs/agentic-web/blob/84e1350dca109f7d7da204ea9e4535e332b974ab/docs/worldwide_agentic_web_mvp_spec.md) and the official `agentify-website` skill.
 
-- **Origin A — Synthetic STL Design Studio** (`sites/design-studio/`, default local URL `http://127.0.0.1:8080`, network `design_studio_assistant`): deterministically computes axis-aligned bounding boxes for Binary and ASCII STL payloads directly in the browser with **zero AI provider keys**, includes three synthetic STL test solids, and calls the partner workshop over the cross-origin consent gate.
-- **Origin B — Synthetic Additive Workshop** (`sites/print-workshop/`, default local URL `http://localhost:8081`, network `print_workshop_assistant`): deterministically checks bounding-box fit against a synthetic `250 x 250 x 250 mm` envelope (`2 mm` minimum per axis) and computes explicitly labeled **synthetic demo quotes** (no real machine, laser, or manufacturing process parameters). Shares its read-only state and printability/quote evaluation with `http://127.0.0.1:8080` through `bridge/bridge-actions.js`.
+- **Origin A — Synthetic STL Design Studio** (`sites/design-studio/`, default local URL `http://127.0.0.1:8080`, network `design_studio_assistant`): deterministically analyzes Binary and ASCII STL meshes directly in the browser with **zero AI provider keys** (coordinate units `mm`/`cm`/`in`, hard triangle limit `100,000`, edge-matched 2-manifold watertightness, signed tetrahedron volume with `volumeReliable`, 6-orientation build-plate-excluded overhang comparison, per-field single-line `Not measured:` disclosures, and a pinned `three.js v0.170.0` MIT 3D orientation preview), and calls the partner workshop over the cross-origin consent gate.
+- **Origin B — Synthetic Additive Workshop** (`sites/print-workshop/`, default local URL `http://localhost:8081`, network `print_workshop_assistant`): deterministically checks oriented bounding-box fit against a synthetic `250 x 250 x 250 mm` envelope (`2 mm` minimum per axis) and requires `volumeReliable === true` to compute explicitly labeled **synthetic demo quotes** from **true mesh volume and build orientation** (no real machine, laser, or manufacturing process parameters). Shares its read-only state and printability/quote evaluation with `http://127.0.0.1:8080` through `bridge/bridge-actions.js`.
 
-## Pinned Upstream Reference (`vendor/agentic-web/`)
+## Pinned Upstream Reference (`vendor/agentic-web/`) & `three.js`
 
-The official spec, `agentify-website` skill, scripts, templates, and unmodified browser `runtime/` are pinned to `cognizant-ai-labs/agentic-web` commit:
+- **`cognizant-ai-labs/agentic-web` pinned commit SHA:** `84e1350dca109f7d7da204ea9e4535e332b974ab` (Apache License 2.0)
+- **`three.js` pinned local bundle:** `sites/design-studio/lib/three-0.170.0/` (`three@0.170.0`, MIT License)
+  - `three.module.min.js`: `691,648` bytes, SHA-256 `08fd7545d13d2c7fb65ab691530a802dafefd638596501854f267d0fb13c39e7`
+  - `LICENSE`: `1,081` bytes, SHA-256 `4c40a1ef62450b857c3b2aaf294936304cd552d965fbcd9d32d4c5bcf4ba4454`
 
-- **Commit SHA:** `84e1350dca109f7d7da204ea9e4535e332b974ab`
-- **License:** Apache License 2.0
-
-Because `vendor/` is gitignored, you can re-fetch the pinned upstream files into `vendor/agentic-web/` (or copy `skills/agentify-website/scripts/serve_site.mjs` from `cognizant-ai-labs/agentic-web` at that SHA) before running the official build/serve/partner-check scripts:
+Because `/vendor/` is gitignored, you can re-fetch the pinned `agentic-web` files into `vendor/agentic-web/` before running the official build/serve/partner-check scripts:
 
 ```powershell
 $sha = '84e1350dca109f7d7da204ea9e4535e332b974ab'
@@ -28,16 +28,18 @@ Both `sites/design-studio/runtime/` and `sites/print-workshop/runtime/` contain 
 
 ```text
 sites/design-studio/
-  index.html                           Standalone STL bounding-box UI + assistant section
+  index.html                           STL analyzer UI, 6-orientation table, 3D preview, assistant section
   styles.css                           Site palette + assistant styles
-  js/stl-bounding-box.js               Deterministic Binary/ASCII STL AABB parser + 3 synthetic STL samples
+  js/stl-bounding-box.js               Deterministic STL parser, thresholds, topology, volume, 6-orientation analysis
+  js/stl-viewer.js                     Browser-only WebGL orientation & overhang preview using pinned three.js v0.170.0
+  lib/three-0.170.0/                   Locally bundled three.js v0.170.0 ES module, MIT LICENSE, VERSION.txt
   script.js                            Page controller exporting App.page
   site.js                              AssistantMount wrapper + consent card focus management
-  site-actions.js                      Local actions: get_design_state (read), select_sample_stl (write)
+  site-actions.js                      Local actions: get_design_state (read), select_sample_stl (write), set_inspection_options (write)
   design_studio_assistant.hocon        Network source of truth
   design_studio_assistant.network.json Generated by build_network.mjs
   agent-manifest.json                  Public manifest (closed peer policy, allows http://localhost:8081)
-  links.json                           Peer-network link map (empty; partner uses full URL tool)
+  links.json                           Peer-network link map
   agent-mcp.json                       Generated discovery copy of agent_mcp
   .well-known/nsdeploy*.json           Generated optional discovery metadata
   bridge/action-bridge.html            Generated bridge page (shares no site actions)
@@ -46,9 +48,9 @@ sites/design-studio/
   tests/                               Node unit tests with official DOM stubs & ScriptedModel
 
 sites/print-workshop/
-  index.html                           Standalone synthetic envelope & quote UI + assistant section
+  index.html                           True-volume & orientation synthetic quote UI + assistant section
   styles.css                           Workshop palette + assistant styles
-  js/workshop-rules.js                 Pure deterministic synthetic envelope & quote rules
+  js/workshop-rules.js                 Pure deterministic synthetic envelope, reliability, and true-volume/orientation quote rules
   script.js                            Page controller exporting App.page
   site.js                              AssistantMount wrapper
   site-actions.js                      Local actions: get_workshop_state (read), evaluate_printability_quote (read), set_calculator_dimensions (write)
@@ -65,9 +67,25 @@ sites/print-workshop/
   tests/                               Node unit tests with official DOM stubs & ScriptedModel
 ```
 
+## Phase 2 Geometry Thresholds & Synthetic Quote Formula
+
+- **STL Analysis Thresholds (`sites/design-studio/js/stl-bounding-box.js`):**
+  - `MAX_TRIANGLES = 100,000`: hard upper cap on parsed triangles to keep synchronous browser parsing bounded.
+  - `UNIT_TO_MM`: explicit coordinate unit scaling (`mm` default `= 1`, `cm = 10`, `in = 25.4`).
+  - `VERTEX_QUANTIZE_MM = 1e-4` (`0.1 µm`): vertex welding grid applied after scaling to `mm` to absorb `float32`/ASCII rounding noise without closing real `>= 0.001 mm` gaps.
+  - `DEGENERATE_AREA_EPS_MM2 = 1e-8`: triangles below this area or with collapsed quantized vertices are excluded from edge matching and counted in `degenerateTriangleCount`.
+  - `MIN_RELIABLE_VOLUME_MM3 = 1e-3`: `volumeReliable` is `true` only when the mesh is 2-manifold watertight (`openBoundaryEdges === 0`, `nonManifoldEdges === 0`, `conflictingWindingEdges === 0`, `degenerateTriangleCount === 0`) and signed volume exceeds `0.001 mm³`.
+  - `OVERHANG_MAX_ANGLE_DEG = 45` (`cos(45°) + 1e-6`) and `BUILD_PLATE_TOLERANCE_MM = 0.05`: downward-facing triangles flatter than 45° are classified as `baseContactAreaMm2` when all 3 vertices lie within `0.05 mm` of the orientation's lowest plane, and as `overhangAreaMm2` otherwise.
+- **Workshop Synthetic Quote (`sites/print-workshop/js/workshop-rules.js`):**
+  - Rejects `volumeReliable !== true` (`printable: false`, `syntheticQuote: null`) and rejects `volumeCm3 > boundingBoxVolumeCm3 + 0.05`.
+  - Deterministic integer-cent synthetic demo quote formula:
+    `setupCents + ceil(volumeCm3 * rateCentsPerCm3) + ceil(buildHeightMm * heightRateCentsPerMm) + ceil(overhangAreaCm2 * overhangRateCentsPerCm2)`
+    multiplied by `quantity`, always labeled `SYNTHETIC DEMO QUOTE — NOT A COMMERCIAL OFFER`.
+- **Single-Line "Not Measured" Disclosures:** Every output group on both sites emits and displays a single-line `"Not measured: ..."` note stating what the geometry or workshop calculation does not measure.
+
 ## Running Locally
 
-Serve the two linked sites on **distinct loopback hostnames** (`127.0.0.1` vs `localhost`) using the official `serve_site.mjs` script, which sends `Access-Control-Allow-Origin: *` on public JSON files, sets the worker CSP on `runtime/sandbox-worker.js`, and allows framing of `bridge/`:
+Serve the two linked sites on **distinct loopback hostnames** (`127.0.0.1` vs `localhost`) using the official `serve_site.mjs` script:
 
 ```shell
 # Terminal 1 — Design Studio (Caller Origin)
@@ -83,52 +101,21 @@ If port `8080` is already in use on your machine, serve `sites/design-studio` on
 
 Note on data disclosure: Both sites work deterministically without any AI key. If you connect an AI provider key in **AI model settings**, your chat messages and the page data read by `website_*` actions are sent to the LLM provider you select.
 
-## Network URLs, Actions, and Linked-Site Behavior
-
-- **Design Studio network URL:** `http://127.0.0.1:8080/design_studio_assistant`
-  - Local actions: `get_design_state` (`read`), `select_sample_stl` (`write`, updates the active synthetic sample on the page).
-  - Cross-site callers get no `website_*` tools because `sites/design-studio/bridge/` shares no actions.
-- **Print Workshop network URL:** `http://localhost:8081/print_workshop_assistant`
-  - Local actions: `get_workshop_state` (`read`), `evaluate_printability_quote` (`read`), `set_calculator_dimensions` (`write`).
-  - Cross-site callers from `http://127.0.0.1:8080` get the shared read actions `get_workshop_state` and `evaluate_printability_quote` via `sites/print-workshop/bridge/bridge-actions.js`.
-- **Consent card & linked execution:**
-  - Before contacting `localhost:8081`, the runtime shows a consent card naming **Synthetic Additive Workshop**, the host `localhost:8081`, and the first 140 characters of the request. Selecting **Always allow** skips the card for that host until the page is reloaded.
-  - Design Studio's agent is instructed to send only exact bounding-box dimensions, synthetic material ID, and quantity — never names, emails, phone numbers, or booking codes — though the runtime does not filter request text, so visitors verify it on the consent card.
-  - Once allowed, `print_workshop_assistant` runs inside the visitor's browser on the visitor's selected router, key, model (or `alibaba/qwen3.8-flash`), and step limit (`12`), never receiving the visitor's BYOK key or private `sly_data`. Each partner call costs more than the card's request-only token estimate.
-
-## Capabilities & Phase 1 Scope
-
-- **Supported now (Phase 1):**
-  - Deterministic Binary STL and ASCII STL axis-aligned bounding-box calculation (`minMm`, `maxMm`, `sizeMm`, `triangleCount`, `format`), including Binary STLs whose 80-byte header begins with `"solid "`.
-  - Three built-in synthetic STL samples (`calibration_cube_20mm`, `mounting_bracket_90x45x30`, `oversized_beam_320x80x60`) plus local `.stl` file inspection and pasted ASCII STL inspection.
-  - Deterministic synthetic workshop envelope checks (`2–250 mm` per axis, quantity `1–100`) and explicitly labeled synthetic demo quotes for two synthetic materials.
-- **Explicitly declined / out of scope in Phase 1:**
-  - Mesh volume/mass, manifold or watertightness checks, wall-thickness or overhang analysis, 3D WebGL preview rendering, CAD editing, real machine/laser/process parameters, and real commercial orders or payments.
-
 ## Static Hosting & Production Checklist
 
 When deploying to production HTTPS origins:
 
-1. Serve these files with `Access-Control-Allow-Origin: *`:
-   - Design Studio: `/agent-manifest.json`, `/design_studio_assistant.network.json`, `/links.json`, `/agent-mcp.json`, `/.well-known/nsdeploy.json`, `/.well-known/nsdeploy-agent.json`
-   - Print Workshop: `/agent-manifest.json`, `/print_workshop_assistant.network.json`, `/links.json`, `/agent-mcp.json`, `/.well-known/nsdeploy.json`, `/.well-known/nsdeploy-agent.json`
-2. Serve `/runtime/sandbox-worker.js` on both sites with:
-   `Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'`
-3. Do **not** send `X-Frame-Options` or a restrictive `frame-ancestors` policy on `/bridge/` (callers load `bridge/action-bridge.html` in a hidden iframe).
-4. Replace local loopback URLs before hosting:
-   - In `sites/design-studio/design_studio_assistant.hocon`: replace `http://localhost:8081/print_workshop_assistant` in `tools` and `link_labels` (and update the `"How to work"` line if the tool name derived from the path changes).
-   - In `sites/design-studio/agent-manifest.json`: replace `"http://localhost:8081"` in `allowed_peers`.
-   - In `sites/design-studio/index.html`: replace `http://localhost:8081/` in `#workshop-link`.
-   - In `sites/print-workshop/bridge/bridge-actions.js`: replace `"http://127.0.0.1:8080"` in `BridgeActions.CALLERS` (and `workshopUrl` in `sites/print-workshop/js/workshop-rules.js`).
-   - Rebuild both networks with `build_network.mjs` and re-run `check_partner.mjs` against the HTTPS URLs.
+1. Serve `/agent-manifest.json`, `/<network>.network.json`, `/links.json`, `/agent-mcp.json`, `/.well-known/nsdeploy.json`, and `/.well-known/nsdeploy-agent.json` on both sites with `Access-Control-Allow-Origin: *`.
+2. Serve `/runtime/sandbox-worker.js` on both sites with `Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'`.
+3. Do **not** send `X-Frame-Options` or a restrictive `frame-ancestors` policy on `/bridge/`.
+4. Replace loopback URLs (`http://localhost:8081/...` in `design_studio_assistant.hocon`, `agent-manifest.json`, `index.html`; `http://127.0.0.1:8080` in `print-workshop/bridge/bridge-actions.js`) with production HTTPS origins, rebuild with `build_network.mjs`, and re-run `check_partner.mjs`.
 
 ## Known Runtime Limits
 
 - Static hosting only, using the patched `agentify-website` copy of nsdeploy's browser runtime (`runtime/`).
-- `write` actions (`select_sample_stl`, `set_calculator_dimensions`) execute immediately without a confirmation dialog (unlike the MVP spec §3.1 requirement for writes).
+- `write` actions (`select_sample_stl`, `set_inspection_options`, `set_calculator_dimensions`) execute immediately without a confirmation dialog (unlike the MVP spec §3.1 requirement for writes).
 - Every agent in a network sees all `website_*` tools exposed on that origin.
 - Partner calls are capped at 4 per message and 1 per partner network, run on the visitor's key, and cost more tokens than the card estimate.
-- A partner server that accepts a connection without responding leaves the chat waiting until page reload.
 - The consent card displays only the first 140 characters of the request (while the partner receives the full string) and displays the host without its scheme (`Always allow` applies to that host until reload).
 - The configured LLM provider must allow browser CORS, and published `.network.json` files (including instructions) are public by design.
 

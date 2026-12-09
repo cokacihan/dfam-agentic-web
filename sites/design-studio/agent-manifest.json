@@ -14,7 +14,7 @@
         "What are the watertightness, signed volume, and best orientation of the active STL part?",
         "Load the mounting_bracket_90x45x30 synthetic STL sample on the page.",
         "Ask Synthetic Additive Workshop if the active STL is printable in its selected orientation and what the synthetic quote is for 2 units.",
-        "Can you check wall thickness, repair non-manifold edges, or render the mesh in 3D?"
+        "Can you check wall thickness, repair non-manifold edges, or generate G-code?"
       ]
     }
   ],

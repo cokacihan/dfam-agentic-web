@@ -115,6 +115,18 @@
         </div>
       </section>
 
+      <section class="card full-span" aria-labelledby="preview-heading">
+        <div class="preview-header">
+          <h2 id="preview-heading">3D Orientation &amp; Overhang Preview</h2>
+          <button id="reset-view-btn" type="button" class="secondary-btn">Reset Camera</button>
+        </div>
+        <div id="viewer-canvas-wrap" class="viewer-canvas-wrap">
+          <p id="viewer-status" class="viewer-status">3D preview initializes in WebGL-capable browsers.</p>
+        </div>
+        <p id="viewer-license" class="not-measured">3D preview powered by locally bundled three.js v0.170.0 (MIT License — lib/three-0.170.0/LICENSE).</p>
+        <small id="note-preview" class="not-measured">Not measured: 3D shading does not simulate slicer layer lines, toolpaths, or physical surface finish.</small>
+      </section>
+
       <section class="card full-span" aria-labelledby="orientations-heading">
         <h2 id="orientations-heading">Six-Orientation Comparison (Overhang Excludes Build Plate, &gt;45&deg; Threshold)</h2>
         <div class="table-wrap">

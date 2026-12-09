@@ -313,6 +313,23 @@ class DesignStudioSiteTest {
     }
   }
 
+  static async testPinnedThreeJsBundleAndNotes() {
+    const versionTxt = await readFile(new URL("../lib/three-0.170.0/VERSION.txt", import.meta.url), "utf8");
+    const licenseTxt = await readFile(new URL("../lib/three-0.170.0/LICENSE", import.meta.url), "utf8");
+    const bundleBytes = await readFile(new URL("../lib/three-0.170.0/three.module.min.js", import.meta.url));
+    assert.match(versionTxt, /Version:\s*0\.170\.0/);
+    assert.match(versionTxt, /License:\s*MIT/);
+    assert.match(licenseTxt, /The MIT License/);
+    assert.ok(bundleBytes.byteLength > 100_000);
+
+    const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+    assert.match(html, /three\.js v0\.170\.0 \(MIT License/);
+    const notePreviewMatch = /<small id="note-preview"[^>]*>([^<]+)<\/small>/.exec(html);
+    assert.ok(notePreviewMatch, "Missing #note-preview in index.html");
+    assert.ok(notePreviewMatch[1].startsWith("Not measured:"));
+    assert.ok(!notePreviewMatch[1].includes("\n"));
+  }
+
   static async testOverhangAngleAndBuildPlateTolerance() {
     // Construct elevated downward-facing triangles at 44 deg (overhang) vs 46 deg (self-supporting)
     // and downward horizontal faces at z=0.04 mm (on build plate <= 0.05 mm) vs z=0.06 mm (> 0.05 mm).
@@ -448,3 +465,4 @@ test("hand-calculated cube, L-bracket, and open-box analyses match expected topo
 test("45-degree overhang threshold and 0.05 mm build-plate exclusion behave deterministically", DesignStudioSiteTest.testOverhangAngleAndBuildPlateTolerance);
 test("unit scaling (mm/cm/in), inverted winding, and triangle count limits work without mutating on refusal", DesignStudioSiteTest.testUnitsInvertedNormalsAndTriangleLimits);
 test("assistant section is filled in and consent card focus management works", DesignStudioSiteTest.testAssistantSectionAndConsentFocus);
+test("pinned three.js v0.170.0 MIT bundle, license notice, and preview not-measured note are present", DesignStudioSiteTest.testPinnedThreeJsBundleAndNotes);

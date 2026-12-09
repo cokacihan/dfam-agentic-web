@@ -1,0 +1,6 @@
+three.js pinned build
+Version: 0.170.0
+License: MIT
+
+three.module.min.js: 691648 bytes, sha256=08fd7545d13d2c7fb65ab691530a802dafefd638596501854f267d0fb13c39e7 (https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js)
+LICENSE: 1081 bytes, sha256=4c40a1ef62450b857c3b2aaf294936304cd552d965fbcd9d32d4c5bcf4ba4454 (https://cdn.jsdelivr.net/npm/three@0.170.0/LICENSE)
