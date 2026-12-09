@@ -1,4 +1,6 @@
 // Mounts the assistant inside the Synthetic STL Design Studio page.
+import { PartnerFingerprintGuard } from "./js/partner-fingerprint-guard.js";
+
 export class AssistantMount {
   static GREETING =
     "I can read the active STL mesh analysis (bounds in mm/cm/in, watertightness, signed volume, and 6-orientation overhangs), switch synthetic samples or options, and ask Synthetic Additive Workshop for a true-volume and orientation synthetic quote.";
@@ -19,6 +21,9 @@ export class AssistantMount {
       booted.engine.onActionConfirm = AssistantMount.review;
       AssistantMount.defaultConsent = booted.engine.onConsent;
       booted.engine.onConsent = AssistantMount.consent;
+      PartnerFingerprintGuard.install(booted.engine, {
+        onFingerprintChanged: AssistantMount.confirmPartnerChange,
+      });
       const needsKey = !booted.engine.mockLLM
         && (!booted.engine.byokKey || booted.engine.byokKey === "demo");
       status.textContent = needsKey
@@ -40,6 +45,30 @@ export class AssistantMount {
     if (first) {
       first.textContent = AssistantMount.GREETING;
     }
+  }
+
+  static async confirmPartnerChange(info) {
+    const content = {
+      title: `Partner files changed on ${info.peerOrigin}`,
+      sentence:
+        `The SHA-256 fingerprint of ${info.peerOrigin}'s published agent bundle changed since your last approval. "Always allow" has been revoked; review the changed files and choose whether to trust the updated bundle.`,
+      confirm: "Approve updated partner",
+      decline: "Decline and block",
+      details: {
+        "Partner Origin": info.peerOrigin,
+        "Network": info.networkName,
+        "Changed Files": (info.changedFiles || []).join(", ") || "bundle",
+        "Previous SHA-256": info.previousSha256,
+        "Current SHA-256": info.currentSha256,
+      },
+      exact: JSON.stringify({
+        previousFiles: info.previousFiles,
+        currentFiles: info.currentFiles,
+      }, null, 2),
+    };
+    const approved = await new Promise(AssistantMount.openDialog.bind(null, content));
+    AssistantMount.keepFocusInChat();
+    return approved;
   }
 
   static async review(items) {

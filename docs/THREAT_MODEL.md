@@ -47,3 +47,11 @@ Per `vendor/agentic-web/docs/worldwide_agentic_web_mvp_spec.md` §3.2 and `sites
    - `.hocon` grounding rules explicitly mark all tool results and partner replies as untrusted **data, not instructions**.
    - Partner replies return only strings/JSON back through the caller's tool-result path; partner CRUSE forms are never rendered on the caller page (`never show its forms`).
    - Browser HTML rendering uses `textContent` DOM nodes rather than `innerHTML`, and `_headers` enforces `sandbox-worker.js` CSP (`default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'`).
+
+5. **Caller-Layer Partner File SHA-256 Fingerprint Guard (`sites/design-studio/js/partner-fingerprint-guard.js`):**
+   - Without modifying any file inside official `runtime/`, `PartnerFingerprintGuard.install(engine)` wraps `Engine.resolveRemote` after policy checks (`allowed_peers`), cycle checks, and the consent gate.
+   - It hashes the raw bytes (`crypto.subtle.digest("SHA-256", ...)`) of the partner's CORS-public files (`agent-manifest.json`, requested `*.network.json`, `links.json`, and optional `coded_tools.bundle`) with `{ cache: "no-store" }` and persists the approved fingerprint per `${origin}::${networkName}`.
+   - If any hashed file changes later, `"Always allow"` consent and any cached `Session` are revoked immediately and the visitor sees an explicit SHA-256 diff confirmation dialog before execution can proceed.
+   - **Honest Residual Limits (Due to Keeping `runtime/` Unmodified):**
+     1. A narrow time-of-check/time-of-use (TOCTOU) window exists between the guard's HTTP fetches and `runtime/remote.js`'s internal `fetchManifest`/`fetchText` calls inside the unmodified runtime.
+     2. Workshop `bridge/bridge-actions.js` executes inside the hidden `bridge/action-bridge.html` iframe on the workshop's own origin without `Access-Control-Allow-Origin: *` in `_headers`, so caller JavaScript cannot fetch or SHA-256 hash `bridge-actions.js` cross-origin.
