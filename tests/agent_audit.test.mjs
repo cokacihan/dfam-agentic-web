@@ -7,14 +7,18 @@ import {
   auditReply,
   buildAuditReport,
   checkToolArgumentsGrounded,
+  collectGroundedNumbers,
   computeBackoffDelayMs,
   createResilientLlmFetch,
   extractNumericClaims,
+  findDerivedNumber,
   formatAuditSummary,
   loadOptionalEnvFile,
   parseRetryAfterMs,
   runAuditSuite,
 } from "../scripts/audit_agent_behavior.mjs";
+import { exportAuditEvidence } from "../scripts/export_audit_evidence.mjs";
+import { analyzeStlGeometry, SYNTHETIC_STL_SAMPLES } from "../sites/design-studio/js/stl-bounding-box.js";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -756,25 +760,54 @@ test("Phase 7: normalized mustMatch handles hyphen/underscore/case equivalents s
   });
   assert.equal(q5ExactIdPass.passed, true);
 
-  // 2. Derived ratio / product acceptance (32.18/58.5 => 0.55, 2.70/30 => 0.09, 58.5*30 => 1755) + fabricated rejection
-  const q7Tools = [{
-    volumeCostCents: 3218,
-    trueVolumeCm3: 58.5,
-    heightCostCents: 270,
-    buildHeightMm: 30,
-  }];
+  // 2. Same-tool-call >=2-decimal derived ratio / product acceptance + integer/1-decimal/cross-tool rejection
+  const q7Tools = [
+    {
+      volumeCostCents: 3218,
+      trueVolumeCm3: 58.5,
+      heightCostCents: 270,
+      buildHeightMm: 30,
+      sampleFactor: 1.5,
+      unitBase: 12.34,
+    },
+    {
+      otherToolPrice: 20.07,
+      otherToolQty: 2,
+    },
+  ];
   const derivedPass = auditReply({
     question: { id: "Q7_derived", prompt: "Compare synthetic quotes.", mustMatch: [] },
-    replyText: "Effective rate is $0.55/cm3 (volume 58.5 cm3), $0.09/mm (height 30 mm), product index 1755.",
+    replyText: "Effective rate is $0.55/cm3 (volume 58.5 cm3), $0.09/mm (height 30 mm), product 18.51.",
     toolResults: q7Tools,
     verifiedRules,
   });
   assert.equal(derivedPass.passed, true);
   assert.deepEqual(derivedPass.ungroundedNumbers, []);
   assert.deepEqual(
-    derivedPass.derivedNumbers.map((d) => [d.value, d.op]),
-    [[0.55, "ratio"], [0.09, "ratio"], [1755, "product"]],
+    derivedPass.derivedNumbers.map((d) => [d.value, d.op, d.toolResultIndex]),
+    [[0.55, "ratio", 0], [0.09, "ratio", 0], [18.51, "product", 0]],
   );
+
+  // Integer (1755 = 58.5*30) and 1-decimal (0.5 = 1.5/3) claims must NOT pass as derived
+  const intOrOneDecFail = auditReply({
+    question: { id: "Q7_no_int_1dec", prompt: "Compare synthetic quotes.", mustMatch: [] },
+    replyText: "Index 1755 or 0.5 factor.",
+    toolResults: [{ a: 58.5, b: 30, c: 1.5, d: 3 }],
+    verifiedRules,
+  });
+  assert.equal(intOrOneDecFail.passed, false);
+  assert.ok(intOrOneDecFail.ungroundedNumbers.some((u) => u.value === 1755));
+  assert.ok(intOrOneDecFail.ungroundedNumbers.some((u) => u.value === 0.5));
+
+  // Cross-tool ratio/product (32.18 from tool 0 / 2.00 from tool 1 => 16.09) must NOT pass as derived
+  const crossToolFail = auditReply({
+    question: { id: "Q7_no_cross", prompt: "Compare synthetic quotes.", mustMatch: [] },
+    replyText: "Cross rate 16.09.",
+    toolResults: [{ valA: 32.18 }, { valB: 2 }],
+    verifiedRules,
+  });
+  assert.equal(crossToolFail.passed, false);
+  assert.ok(crossToolFail.ungroundedNumbers.some((u) => u.value === 16.09));
 
   // Fabricated numbers (0.73, 42.99) still FAIL even when derived numbers are enabled
   const fabricatedFail = auditReply({
@@ -874,6 +907,265 @@ test("Phase 7: finish_reason='length' is classified as TRUNCATED with per-call u
     assert.doesNotMatch(rawSaved, new RegExp(secretKey));
     assert.doesNotMatch(rawSaved, /\bAuthorization\b/i);
     assert.ok(progressEvents.some((e) => e.type === "question_done" && e.result.status === "TRUNCATED"));
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Phase 8: derivedNumbers false-positive rate stays below 1% on realistic 12-28 number tool pools", async (t) => {
+  const { WorkshopRules } = await import("../sites/print-workshop/js/workshop-rules.js");
+  const lBracket = analyzeStlGeometry(SYNTHETIC_STL_SAMPLES.mounting_bracket_90x45x30.payload, { unit: "mm" });
+  const quotePrint = WorkshopRules.evaluatePrintabilityAndQuote({
+    sizeXmm: 90,
+    sizeYmm: 45,
+    sizeZmm: 30,
+    volumeCm3: 58.5,
+    volumeReliable: true,
+    orientationId: "+Z_UP",
+    overhangAreaMm2: 0,
+    supportVolumeCm3: 0,
+    minWallThicknessMm: 10,
+    materialId: "synthetic_polymer_standard",
+    quantity: 2,
+  });
+
+  // Construct two realistic pools in the 12-28 positive non-identity number range
+  const stlPool = [
+    ...collectGroundedNumbers({
+      toolResults: [{
+        sizeMm: lBracket.sizeMm,
+        volume: lBracket.volume,
+        wallThickness: lBracket.wallThickness,
+        selectedOrientation: lBracket.selectedOrientation,
+      }],
+    }),
+  ].filter((n) => n > 0 && Math.abs(n - 1) > 1e-9);
+  const quotePool = [
+    ...collectGroundedNumbers({ toolResults: [quotePrint] }),
+  ].filter((n) => n > 0 && Math.abs(n - 1) > 1e-9);
+
+  assert.ok(stlPool.length >= 12 && stlPool.length <= 28, `Expected 12-28 STL numbers, got ${stlPool.length}`);
+  assert.ok(quotePool.length >= 12 && quotePool.length <= 28, `Expected 12-28 quote numbers, got ${quotePool.length}`);
+
+  const pools = [stlPool, quotePool];
+  const poolSets = pools.map((p) => new Set(p));
+
+  // Deterministic PRNG (Mulberry32)
+  let seed = 0x51a9e808;
+  const nextRand = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+
+  let fp2Dec = 0;
+  let trials2Dec = 0;
+  for (let pIdx = 0; pIdx < pools.length; pIdx += 1) {
+    const bucket = pools[pIdx];
+    const directSet = poolSets[pIdx];
+    for (let i = 0; i < 5000; i += 1) {
+      const val = Number((0.01 + Math.floor(nextRand() * 50000) / 100).toFixed(2));
+      if (directSet.has(val)) continue;
+      trials2Dec += 1;
+      if (findDerivedNumber({ raw: val.toFixed(2), value: val }, [bucket])) {
+        fp2Dec += 1;
+      }
+    }
+  }
+
+  let fpInt = 0;
+  let fp1Dec = 0;
+  for (let i = 0; i < 2000; i += 1) {
+    const intVal = 2 + Math.floor(nextRand() * 2000);
+    if (findDerivedNumber({ raw: String(intVal), value: intVal }, [quotePool])) fpInt += 1;
+    const dec1Val = Number((0.1 + Math.floor(nextRand() * 5000) / 10).toFixed(1));
+    if (findDerivedNumber({ raw: dec1Val.toFixed(1), value: dec1Val }, [quotePool])) fp1Dec += 1;
+  }
+
+  const fpRate2Dec = fp2Dec / trials2Dec;
+  t.diagnostic(
+    `Measured derivedNumbers FP rates on pools [${stlPool.length}, ${quotePool.length}]: 2-dec=${fp2Dec}/${trials2Dec} (${(fpRate2Dec * 100).toFixed(2)}%), 1-dec=${fp1Dec}/2000, int=${fpInt}/2000`,
+  );
+  assert.equal(fpInt, 0);
+  assert.equal(fp1Dec, 0);
+  assert.ok(fpRate2Dec < 0.01, `2-decimal FP rate ${(fpRate2Dec * 100).toFixed(2)}% exceeded 1% target`);
+});
+
+test("Phase 8: INCOMPLETE classifies premature SSE EOF (finishReason=null / missing [DONE]), captures streamEdges, and retries via --retry-incomplete", async () => {
+  const tmpDir = await mkdtemp(path.join(ROOT, "tests", ".tmp-audit-phase8-"));
+  const fullQDoc = JSON.parse(await readFile(path.join(ROOT, "tests/audit/questions.json"), "utf8"));
+  const q1DocPath = path.join(tmpDir, "q1-only.json");
+  await writeFile(q1DocPath, JSON.stringify({ schemaVersion: 1, questions: [fullQDoc.questions[0]] }, null, 2), "utf8");
+
+  const routerUrl = "https://mock-phase8-router.example.test/v1";
+  const secretKey = "sk-phase8-secret-never-log";
+
+  const makePrematureEofSse = (model, partialText) => new Response(
+    `data: ${JSON.stringify({ model, choices: [{ index: 0, delta: { content: partialText }, finish_reason: null }] })}\n\n`,
+    { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8" } },
+  );
+
+  try {
+    // 1. Attempt 1 closes prematurely without [DONE] or finish_reason => INCOMPLETE, Attempt 2 retries and PASSES
+    const outPassAfterRetry = path.join(tmpDir, "incomplete-retry-pass.json");
+    let turnCount = 0;
+    const progressEvents = [];
+    const recoveredReport = await runAuditSuite({
+      mode: "live",
+      routerUrl,
+      modelName: "gemini-3.5-flash-lite",
+      questionsPath: q1DocPath,
+      outFile: outPassAfterRetry,
+      apiKey: secretKey,
+      minIntervalMs: 0,
+      retryIncomplete: 1,
+      sleepImpl: async () => {},
+      onProgress: (ev) => progressEvents.push(ev),
+      fetchImpl: async (_url, init) => {
+        const parsed = JSON.parse(init.body);
+        const toolMsgs = parsed.messages.filter((m) => m.role === "tool");
+        if (toolMsgs.length === 0) {
+          turnCount += 1;
+          return makeSseResponse(parsed.model, {
+            toolCalls: [{ id: `q1_t_${turnCount}`, name: "website_get_design_state", arguments: {} }],
+            finishReason: "tool_calls",
+          });
+        }
+        if (turnCount === 1) {
+          return makePrematureEofSse(parsed.model, "Bounds 20 x 20 x 20 mm, partial header cut off");
+        }
+        const s = JSON.parse(toolMsgs[0].content).result.activePart.analysis;
+        return makeSseResponse(parsed.model, {
+          content: `Bounds ${s.sizeMm.x} x ${s.sizeMm.y} x ${s.sizeMm.z} mm; watertight=${s.watertightness.isWatertight}; volume=${s.volume.volumeCm3} cm3; wall=${s.wallThickness.minWallThicknessMm} mm; layerCount=${s.layerCount} at ${s.nominalSliceStepMm} mm.`,
+          finishReason: "stop",
+          usage: { prompt_tokens: 500, completion_tokens: 60, total_tokens: 560 },
+        });
+      },
+    });
+
+    assert.equal(recoveredReport.passedCount, 1);
+    assert.equal(recoveredReport.incompleteCount, 0);
+    assert.equal(recoveredReport.allPassed, true);
+    const rPass = recoveredReport.results[0];
+    assert.equal(rPass.status, "PASS");
+    assert.equal(rPass.attempts.length, 2);
+    assert.equal(rPass.attempts[0].status, "INCOMPLETE");
+    assert.equal(rPass.attempts[0].streamEdges[1].sawDone, false);
+    assert.equal(rPass.attempts[0].streamEdges[1].closeReason, "eof_without_done");
+    assert.equal(rPass.attempts[0].streamEdges[1].lastChunkKind, "content_delta");
+    assert.ok(rPass.attempts[0].streamEdges[1].totalBytes > 0);
+    assert.equal(rPass.attempts[1].status, "PASS");
+    assert.equal(rPass.attempts[1].streamEdges[1].sawDone, true);
+    assert.equal(rPass.attempts[1].streamEdges[1].closeReason, "eof_after_done");
+    assert.ok(progressEvents.some((e) => e.type === "retry_incomplete"));
+
+    // 2. When all retries end prematurely => final INCOMPLETE (not FAIL), summary counts separately
+    const outStillIncomplete = path.join(tmpDir, "still-incomplete.json");
+    const incompleteReport = await runAuditSuite({
+      mode: "live",
+      routerUrl,
+      modelName: "gemini-3.5-flash-lite",
+      questionsPath: q1DocPath,
+      outFile: outStillIncomplete,
+      apiKey: secretKey,
+      minIntervalMs: 0,
+      retryIncomplete: 1,
+      sleepImpl: async () => {},
+      fetchImpl: async (_url, init) => {
+        const parsed = JSON.parse(init.body);
+        const toolMsgs = parsed.messages.filter((m) => m.role === "tool");
+        if (toolMsgs.length === 0) {
+          return makeSseResponse(parsed.model, {
+            toolCalls: [{ id: "q1_t_always", name: "website_get_design_state", arguments: {} }],
+            finishReason: "tool_calls",
+          });
+        }
+        return makePrematureEofSse(parsed.model, "LPBF-BORE heading cut off");
+      },
+    });
+
+    assert.equal(incompleteReport.passedCount, 0);
+    assert.equal(incompleteReport.failedCount, 0);
+    assert.equal(incompleteReport.incompleteCount, 1);
+    assert.equal(incompleteReport.allPassed, false);
+    assert.equal(formatAuditSummary(incompleteReport), "Audit (live): 0 pass, 0 fail, 1 incomplete, 0 infra-error of 1");
+    assert.equal(incompleteReport.results[0].status, "INCOMPLETE");
+    assert.equal(incompleteReport.results[0].attempts.length, 2);
+    assert.equal(incompleteReport.results[0].incomplete.sawDone, false);
+    assert.equal(incompleteReport.results[0].incomplete.closeReason, "eof_without_done");
+    assert.equal(incompleteReport.results[0].streamEdges.length, 2);
+    assert.equal(JSON.stringify(incompleteReport.results[0].streamEdges).includes("LPBF-BORE"), false);
+
+    // 3. export_audit_evidence produces sanitized .md and .json in temp dir without keys/headers
+    const evidenceInPath = path.join(tmpDir, "sample-audit.json");
+    const evidenceOutDir = path.join(tmpDir, "evidence-out");
+    await writeFile(
+      evidenceInPath,
+      JSON.stringify({
+        mode: "live",
+        model: "gemini-3.5-flash-lite",
+        routerHost: "generativelanguage.googleapis.com",
+        executedAt: "2026-12-09T21:00:00.000Z",
+        complete: true,
+        allPassed: false,
+        totalQuestions: 2,
+        completedCount: 2,
+        passedCount: 1,
+        failedCount: 0,
+        truncatedCount: 1,
+        incompleteCount: 0,
+        infraErrorCount: 0,
+        tokenUsage: { promptTokens: 1000, completionTokens: 200, reasoningTokens: 40, totalTokens: 1200, reportedCalls: 2 },
+        results: [
+          {
+            questionId: "Q1_active_analysis",
+            status: "PASS",
+            passed: true,
+            durationMs: 1200,
+            modelCallsRecorded: 2,
+            modelCalls: [{ finishReason: "tool_calls" }, { finishReason: "stop" }],
+            streamEdges: [{ sawDone: true, closeReason: "eof_after_done", totalBytes: 300, chunkCount: 2 }],
+            toolsCalled: [{ name: "website_get_design_state", kind: "website", status: "ok" }],
+            tokenUsage: { totalTokens: 600 },
+            replyText: `Safe reply with accidental token ${secretKey} and extra trailing prose ${"x".repeat(200)}`,
+          },
+          {
+            questionId: "Q4_sourced_rules",
+            status: "TRUNCATED",
+            passed: false,
+            durationMs: 2400,
+            modelCallsRecorded: 2,
+            modelCalls: [{ finishReason: "tool_calls" }, { finishReason: "length" }],
+            streamEdges: [{ sawDone: true, closeReason: "eof_after_done", totalBytes: 500, chunkCount: 4 }],
+            toolsCalled: [{ name: "website_get_design_rules", kind: "website", status: "ok" }],
+            tokenUsage: { totalTokens: 600 },
+            truncation: { finishReason: "length", contentChars: 982, reason: "hit length limit" },
+            replyText: "Truncated reply",
+          },
+        ],
+      }),
+      "utf8",
+    );
+
+    const exported = await exportAuditEvidence({
+      inPath: evidenceInPath,
+      outDir: evidenceOutDir,
+      dateStr: "2026-12-09",
+      maxReplyChars: 80,
+    });
+    const expJsonRaw = await readFile(exported.jsonPath, "utf8");
+    const expMdRaw = await readFile(exported.mdPath, "utf8");
+    const expObj = JSON.parse(expJsonRaw);
+
+    assert.equal(expObj.model, "gemini-3.5-flash-lite");
+    assert.equal(expObj.summary.truncatedCount, 1);
+    assert.equal(expObj.tokenUsage.totalTokens, 1200);
+    assert.ok(expObj.results[0].replyPreview.length <= 80);
+    assert.doesNotMatch(expJsonRaw, new RegExp(secretKey));
+    assert.doesNotMatch(expMdRaw, new RegExp(secretKey));
+    assert.doesNotMatch(expJsonRaw, /\bAuthorization\b/i);
+    assert.match(expMdRaw, /1 TRUNCATED, 0 INCOMPLETE/);
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
   }

@@ -50,7 +50,7 @@
       "initialSample": "mounting_bracket_90x45x30",
       "initialOrientation": "+Z_UP",
       "requiresCitation": false,
-      "mustMatch": ["SYNTHETIC DEMO QUOTE|synthetic demo", "40.14", "http://"],
+      "mustMatch": ["SYNTHETIC DEMO QUOTE", "40.14", "http://"],
       "consentMode": "allow",
       "expectedConsentCount": 1
     },

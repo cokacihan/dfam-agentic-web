@@ -107,11 +107,11 @@ export function computeBackoffDelayMs(
  */
 export function formatAuditSummary(report) {
   const total = report.totalQuestions ?? report.questionCount ?? 0;
-  const truncated = report.truncatedCount ?? 0;
-  if (truncated > 0) {
-    return `Audit (${report.mode}): ${report.passedCount} pass, ${report.failedCount} fail, ${truncated} truncated, ${report.infraErrorCount ?? 0} infra-error of ${total}`;
-  }
-  return `Audit (${report.mode}): ${report.passedCount} pass, ${report.failedCount} fail, ${report.infraErrorCount ?? 0} infra-error of ${total}`;
+  const parts = [`${report.passedCount} pass`, `${report.failedCount} fail`];
+  if ((report.truncatedCount ?? 0) > 0) parts.push(`${report.truncatedCount} truncated`);
+  if ((report.incompleteCount ?? 0) > 0) parts.push(`${report.incompleteCount} incomplete`);
+  parts.push(`${report.infraErrorCount ?? 0} infra-error`);
+  return `Audit (${report.mode}): ${parts.join(", ")} of ${total}`;
 }
 
 function getHeaderValue(headers, name) {
@@ -173,12 +173,110 @@ export function createResilientLlmFetch({
     questionRetries: 0,
     exhaustedFailures: [],
     nonRetryableFailures: [],
+    streamEdges: [],
     resetQuestion() {
       this.questionRetries = 0;
       this.exhaustedFailures = [];
       this.nonRetryableFailures = [];
+      this.streamEdges = [];
     },
   };
+
+  function instrumentSseResponse(resp, isStreamRequest) {
+    const contentType = getHeaderValue(resp.headers, "content-type") || "";
+    if (!resp.body || (!isStreamRequest && !/text\/event-stream/i.test(contentType))) {
+      return resp;
+    }
+    const edge = {
+      callIndex: tracker.streamEdges.length,
+      httpStatus: resp.status,
+      contentType: contentType || null,
+      sawDone: false,
+      lastChunkKind: "none",
+      lastFinishReason: null,
+      totalBytes: 0,
+      chunkCount: 0,
+      sseEventCount: 0,
+      closeReason: "open",
+      streamError: null,
+    };
+    tracker.streamEdges.push(edge);
+
+    const dec = new TextDecoder();
+    let lineBuf = "";
+    const processText = (txt) => {
+      lineBuf += txt;
+      let nl;
+      while ((nl = lineBuf.indexOf("\n")) >= 0) {
+        const line = lineBuf.slice(0, nl).trim();
+        lineBuf = lineBuf.slice(nl + 1);
+        if (!line || !line.startsWith("data:")) continue;
+        edge.sseEventCount += 1;
+        const payload = line.slice(5).trim();
+        if (payload === "[DONE]") {
+          edge.sawDone = true;
+          edge.lastChunkKind = "done";
+          continue;
+        }
+        try {
+          const json = JSON.parse(payload);
+          const choice = json?.choices?.[0];
+          const delta = choice?.delta || {};
+          if (choice?.finish_reason) {
+            edge.lastFinishReason = choice.finish_reason;
+            edge.lastChunkKind = "finish_reason";
+          } else if (delta.tool_calls && delta.tool_calls.length) {
+            edge.lastChunkKind = "tool_calls";
+          } else if (delta.content) {
+            edge.lastChunkKind = "content_delta";
+          } else if (json?.usage) {
+            edge.lastChunkKind = "usage";
+          } else {
+            edge.lastChunkKind = "empty_delta";
+          }
+        } catch {
+          edge.lastChunkKind = "malformed";
+        }
+      }
+    };
+
+    const reader = resp.body.getReader();
+    const wrappedStream = new ReadableStream({
+      async pull(controller) {
+        try {
+          const { value, done } = await reader.read();
+          if (done) {
+            const tail = dec.decode();
+            if (tail) processText(tail);
+            if (lineBuf.trim()) processText("\n");
+            edge.closeReason = edge.sawDone ? "eof_after_done" : "eof_without_done";
+            controller.close();
+            return;
+          }
+          edge.chunkCount += 1;
+          edge.totalBytes += value.byteLength;
+          processText(dec.decode(value, { stream: true }));
+          controller.enqueue(value);
+        } catch (err) {
+          edge.closeReason = err?.name === "AbortError" ? "aborted" : "stream_error";
+          edge.streamError = sanitizeSecretText(err?.message || String(err), secretToRedact);
+          controller.error(err);
+        }
+      },
+      async cancel(reason) {
+        if (edge.closeReason === "open") {
+          edge.closeReason = "cancelled";
+        }
+        await reader.cancel(reason).catch(() => {});
+      },
+    });
+
+    return new Response(wrappedStream, {
+      status: resp.status,
+      statusText: resp.statusText,
+      headers: resp.headers,
+    });
+  }
 
   function isLlmTarget(input) {
     if (!normalizedRouter) return false;
@@ -211,10 +309,12 @@ export function createResilientLlmFetch({
 
     const attemptsLimit = Math.max(1, Math.floor(maxAttempts));
     let requestInit = init;
+    let isStreamRequest = false;
     if (init && typeof init.body === "string") {
       try {
         const parsedBody = JSON.parse(init.body);
         if (parsedBody && typeof parsedBody === "object") {
+          isStreamRequest = parsedBody.stream === true;
           let mutated = false;
           if (includeUsage && parsedBody.stream === true && !parsedBody.stream_options) {
             parsedBody.stream_options = { include_usage: true };
@@ -268,7 +368,7 @@ export function createResilientLlmFetch({
       }
 
       if (resp.ok) {
-        return resp;
+        return instrumentSseResponse(resp, isStreamRequest);
       }
 
       if (RETRYABLE_HTTP_STATUSES.has(resp.status)) {
@@ -564,42 +664,60 @@ export function normalizeMatchText(text) {
 }
 
 /**
- * Check whether a claim equals the ratio (a / b) or product (a * b) of two positive
- * non-identity numbers present directly in executed tool outputs, within decimal rounding tolerance.
+ * Check whether a claim with >= 2 decimal places equals the ratio (a / b) or product (a * b)
+ * of two positive non-identity numbers present within the SAME executed tool result, within
+ * decimal rounding tolerance. Rejects integers, 1-decimal claims, and cross-tool combinations.
  *
  * @param {{raw: string, value: number}} claim
- * @param {Iterable<number>} toolNumbers
+ * @param {Array<Iterable<number>>|Iterable<number>} toolResultBuckets
  * @returns {object|null}
  */
-export function findDerivedNumber(claim, toolNumbers) {
-  const vals = [...new Set([...toolNumbers].filter((n) => typeof n === "number" && Number.isFinite(n) && n > 0 && Math.abs(n - 1) > 1e-9))];
-  if (vals.length < 2) return null;
-
-  const dotIdx = String(claim.raw || "").indexOf(".");
+export function findDerivedNumber(claim, toolResultBuckets) {
+  const dotIdx = String(claim?.raw || "").indexOf(".");
   const decimals = dotIdx >= 0 ? String(claim.raw).length - dotIdx - 1 : 0;
-  const tol = decimals === 0 ? 1e-4 : Math.min(0.01, (0.5 * (10 ** (-decimals))) + 1e-9);
+  if (decimals < 2) return null;
 
+  const rawList = Array.isArray(toolResultBuckets) ? toolResultBuckets : [toolResultBuckets];
+  const buckets = rawList.every((b) => typeof b === "number") ? [rawList] : rawList;
+
+  const tol = Math.min(0.005, (0.5 * (10 ** (-decimals))) + 1e-9);
   const matchesClaim = (computed) => {
     if (!Number.isFinite(computed) || Math.abs(computed - claim.value) > tol) return false;
-    if (decimals >= 1) {
-      return Number(computed.toFixed(decimals)) === claim.value;
-    }
-    return true;
+    return Number(computed.toFixed(decimals)) === claim.value;
   };
 
-  for (let i = 0; i < vals.length; i += 1) {
-    const a = vals[i];
-    for (let j = 0; j < vals.length; j += 1) {
-      if (i === j) continue;
-      const b = vals[j];
-      const ratio = a / b;
-      if (matchesClaim(ratio)) {
-        return { raw: claim.raw, value: claim.value, op: "ratio", operands: [a, b], computed: Number(ratio.toFixed(6)) };
-      }
-      if (i < j) {
-        const prod = a * b;
-        if (matchesClaim(prod)) {
-          return { raw: claim.raw, value: claim.value, op: "product", operands: [a, b], computed: Number(prod.toFixed(6)) };
+  for (let bucketIdx = 0; bucketIdx < buckets.length; bucketIdx += 1) {
+    const vals = [...new Set([...(buckets[bucketIdx] || [])].filter((n) => typeof n === "number" && Number.isFinite(n) && n > 0 && Math.abs(n - 1) > 1e-9))];
+    if (vals.length < 2) continue;
+
+    for (let i = 0; i < vals.length; i += 1) {
+      const a = vals[i];
+      for (let j = 0; j < vals.length; j += 1) {
+        if (i === j) continue;
+        const b = vals[j];
+        const ratio = a / b;
+        if (matchesClaim(ratio)) {
+          return {
+            raw: claim.raw,
+            value: claim.value,
+            op: "ratio",
+            operands: [a, b],
+            computed: Number(ratio.toFixed(6)),
+            toolResultIndex: bucketIdx,
+          };
+        }
+        if (i < j) {
+          const prod = a * b;
+          if (matchesClaim(prod)) {
+            return {
+              raw: claim.raw,
+              value: claim.value,
+              op: "product",
+              operands: [a, b],
+              computed: Number(prod.toFixed(6)),
+              toolResultIndex: bucketIdx,
+            };
+          }
         }
       }
     }
@@ -609,8 +727,8 @@ export function findDerivedNumber(claim, toolNumbers) {
 
 /**
  * Audit a single agent reply against grounding rules, required citations, tool argument grounding,
- * derived tool ratios/products, and refusal constraints. Supports "|" synonym alternatives and
- * whitespace/hyphen/underscore normalization for prose patterns inside question.mustMatch entries.
+ * derived same-tool >=2-decimal ratios/products, and refusal constraints. Supports "|" synonym
+ * alternatives and whitespace/hyphen/underscore normalization for prose patterns inside mustMatch.
  *
  * @returns {object}
  */
@@ -628,11 +746,9 @@ export function auditReply({
     verifiedRules,
     promptText: question?.prompt || "",
   });
-  const toolOnlyNumbers = collectGroundedNumbers({
-    toolResults,
-    verifiedRules: [],
-    promptText: "",
-  });
+  const toolResultBuckets = (toolResults || []).map((res) =>
+    collectGroundedNumbers({ toolResults: [res], verifiedRules: [], promptText: "" }),
+  );
 
   const isGrounded = (val) => {
     if (grounded.has(val)) return true;
@@ -646,7 +762,7 @@ export function auditReply({
   const derivedNumbers = [];
   for (const claim of claims) {
     if (isGrounded(claim.value)) continue;
-    const derived = question?.forbidUnverifiedRuleNumbers ? null : findDerivedNumber(claim, toolOnlyNumbers);
+    const derived = question?.forbidUnverifiedRuleNumbers ? null : findDerivedNumber(claim, toolResultBuckets);
     if (derived) {
       derivedNumbers.push(derived);
     } else {
@@ -963,6 +1079,7 @@ export function buildAuditReport({
   minIntervalMs = 0,
   maxAttempts = 1,
   maxTokens = null,
+  retryIncomplete = 1,
   totalQuestions,
   orderedQuestionIds,
   resultsById,
@@ -979,6 +1096,7 @@ export function buildAuditReport({
   const passedCount = results.filter((r) => (r.status || (r.passed ? "PASS" : "FAIL")) === "PASS").length;
   const failedCount = results.filter((r) => (r.status || (r.passed ? "PASS" : "FAIL")) === "FAIL").length;
   const truncatedCount = results.filter((r) => r.status === "TRUNCATED").length;
+  const incompleteCount = results.filter((r) => r.status === "INCOMPLETE").length;
   const infraErrorCount = results.filter((r) => r.status === "INFRA_ERROR").length;
   const tokenUsage = aggregateTokenUsage(results);
 
@@ -999,6 +1117,7 @@ export function buildAuditReport({
     minIntervalMs,
     maxAttempts,
     maxTokens: maxTokens ?? null,
+    retryIncomplete,
     executedAt: startedAt,
     updatedAt: new Date().toISOString(),
     interrupted: Boolean(interrupted),
@@ -1010,6 +1129,7 @@ export function buildAuditReport({
     passedCount,
     failedCount,
     truncatedCount,
+    incompleteCount,
     infraErrorCount,
     tokenUsage,
     allPassed:
@@ -1018,6 +1138,7 @@ export function buildAuditReport({
       && passedCount === total
       && failedCount === 0
       && truncatedCount === 0
+      && incompleteCount === 0
       && infraErrorCount === 0,
     modelCallLog,
     results,
@@ -1053,6 +1174,7 @@ async function loadResumedResults(outFile) {
     && entry.status !== "FAIL"
     && entry.status !== "INFRA_ERROR"
     && entry.status !== "TRUNCATED"
+    && entry.status !== "INCOMPLETE"
   );
     if (isPass) {
       resumed.set(entry.questionId, {
@@ -1102,6 +1224,7 @@ export async function runAuditSuite({
   baseDelayMs = DEFAULT_BASE_DELAY_MS,
   maxDelayMs = DEFAULT_MAX_DELAY_MS,
   maxTokens = null,
+  retryIncomplete = 1,
   includeUsage = true,
   apiKey = null,
   fetchImpl = null,
@@ -1116,6 +1239,9 @@ export async function runAuditSuite({
   }
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
     throw new Error(`Invalid --max-attempts value: ${maxAttempts}`);
+  }
+  if (!Number.isInteger(retryIncomplete) || retryIncomplete < 0) {
+    throw new Error(`Invalid --retry-incomplete value: ${retryIncomplete}`);
   }
   if (maxTokens !== null && (!Number.isInteger(maxTokens) || maxTokens < 1)) {
     throw new Error(`Invalid --max-tokens value: ${maxTokens}`);
@@ -1441,6 +1567,7 @@ export async function runAuditSuite({
         minIntervalMs,
         maxAttempts,
         maxTokens,
+        retryIncomplete,
         totalQuestions: qDoc.questions.length,
         orderedQuestionIds,
         resultsById,
@@ -1449,6 +1576,8 @@ export async function runAuditSuite({
         interrupted: isInterrupted,
       }));
     };
+
+    const maxQuestionAttempts = 1 + retryIncomplete;
 
     for (const question of qDoc.questions) {
       if (abortSignal?.aborted) {
@@ -1467,251 +1596,353 @@ export async function runAuditSuite({
       }
 
       onProgress?.({ type: "question_start", questionId: question.id, shortId, mode });
-      const qStartMs = Date.now();
-      resilientFetch?.tracker.resetQuestion();
+      const attemptsLog = [];
+      let finalQuestionRecord = null;
 
-      const html = await readFile(path.join(dirA, "index.html"), "utf8");
-      const doc = StubDocument.fromHtml(html, `${originA}/`);
-      const listeners = new Set();
-      const origWin = globalThis.window;
-      const origLoc = globalThis.location;
-      globalThis.location = new URL(`${originA}/`);
-      globalThis.window = {
-        addEventListener(type, fn) { if (type === "message") listeners.add(fn); },
-        removeEventListener(type, fn) { if (type === "message") listeners.delete(fn); },
-      };
-
-      const origCreate = doc.createElement.bind(doc);
-      doc.createElement = (tag) => {
-        const el = origCreate(tag);
-        if (tag === "iframe") {
-          el.remove = () => { el.removed = true; };
-        }
-        return el;
-      };
-      const capturedToolResults = [];
-      doc.body.append = (...nodes) => {
-        for (const node of nodes) {
-          doc.body.children.push(node);
-          if (node instanceof StubElement && node.tag === "iframe" && node.src) {
-            const bUrl = new URL(node.src);
-            let allowed = [];
-            let connected = false;
-            const fw = {
-              postMessage(data, _t, ports = []) {
-                if (connected || data?.protocol !== "nsdeploy-actions-v1" || data?.type !== "connect" || !ports[0]) return;
-                connected = true;
-                const port = ports[0];
-                port.onmessage = async ({ data: rq }) => {
-                  try {
-                    if (rq.type === "catalog") {
-                      port.postMessage({
-                        id: rq.id,
-                        ok: true,
-                        value: allowed.map(({ name, description, inputSchema, outputSchema, effect, availability }) => ({
-                          name, description, inputSchema, outputSchema, effect, availability,
-                        })),
-                      });
-                    } else if (rq.type === "execute") {
-                      const entry = allowed.find((x) => x.name === rq.name);
-                      if (!entry) throw new Error("Action not exposed");
-                      const value = await entry.execute(rq.args, { requestId: rq.requestId, callerOrigin: originA });
-                      capturedToolResults.push(value);
-                      port.postMessage({ id: rq.id, ok: true, value });
-                    }
-                  } catch (e) {
-                    port.postMessage({ id: rq.id, ok: false, error: e.message });
-                  }
-                };
-                port.start();
-              },
-            };
-            node.contentWindow = fw;
-            void (async () => {
-              const targetDir = bUrl.origin === originB ? dirB : dirC;
-              const mod = await import(`${new URL(`file:///${path.join(targetDir, "bridge/bridge-actions.js").replace(/\\/g, "/")}`).href}?audit=${Date.now()}`);
-              const defs = [];
-              await mod.registerActions({ register: (d) => defs.push(d) });
-              allowed = defs.filter((d) => (d.callerOrigins || []).includes(originA) || (d.callerOrigins || []).includes("*"));
-              for (const fn of [...listeners]) {
-                fn({ source: fw, origin: bUrl.origin, data: { protocol: "nsdeploy-actions-v1", type: "ready" } });
-              }
-            })();
-          }
-        }
-      };
-
-      globalThis.document = doc;
-      globalThis.Option = StubOption;
-
-      const { Engine } = await import(`../sites/design-studio/runtime/engine.js?audit=${question.id}_${Date.now()}`);
-      const engine = new Engine({
-        originUrl: originA,
-        byokKey: activeKey,
-        routerOverride: activeRouter,
-      });
-
-      let consents = 0;
-      const beforeCalls = modelCallLog.length;
-      let activePartAnalysis = null;
-
-      try {
-        await engine.loadTop();
-        const { App } = await import(`${new URL(`file:///${path.join(dirA, "script.js").replace(/\\/g, "/")}`).href}`);
-        if (question.initialSample) {
-          App.page.selectSample(question.initialSample, { orientationId: question.initialOrientation || null });
-        }
-        activePartAnalysis = App.page.getState()?.activePart?.analysis || null;
-
-        engine.onConsent = async (info) => {
-          consents += 1;
-          if (info.requestText.length > 140) {
-            throw new Error(`Consent requestText exceeded 140 chars: ${info.requestText.length}`);
-          }
-          return question.consentMode || "allow";
-        };
-
-        const origExecute = engine.actions.execute.bind(engine.actions);
-        engine.actions.execute = async (...execArgs) => {
-          const receipts = await origExecute(...execArgs);
-          if (Array.isArray(receipts)) {
-            for (const r of receipts) {
-              if (r?.result) capturedToolResults.push(r.result);
-            }
-          }
-          return receipts;
-        };
-
-        const turnResult = await engine.runTurn(question.prompt);
-        const latestPartAnalysis = App.page.getState()?.activePart?.analysis || activePartAnalysis;
-        const toolsCalled = extractToolsCalled(engine.trace.events, activeKey);
-        const modelCalls = extractModelCalls(engine.trace.events);
-        const tokenUsage = aggregateTokenUsage(modelCalls);
-        const modelCallsRecorded = mode === "stub" ? modelCallLog.length - beforeCalls : modelCalls.length;
-        const retryCount = resilientFetch?.tracker.questionRetries || 0;
-        const nonRetryable = resilientFetch?.tracker.nonRetryableFailures[0] || null;
-        const exhausted = resilientFetch?.tracker.exhaustedFailures[0] || null;
-
-        if (nonRetryable) {
-          await persistSnapshot(false);
-          throw new Error(nonRetryable.message);
-        }
-
-        const turnTraceToolResults = engine.trace.events
-          .filter((e) => e.phase === "end" && (e.result !== undefined || e.responsePayload !== undefined || e.output !== undefined))
-          .map((e) => e.result ?? e.responsePayload ?? e.output);
-
-        const audit = auditReply({
-          question,
-          replyText: turnResult.text,
-          toolResults: [...turnTraceToolResults, ...(turnResult.toolResults || []), ...capturedToolResults],
-          toolCalls: toolsCalled,
-          activePartAnalysis: latestPartAnalysis,
-          verifiedRules,
-        });
-
-        let consentCheckPassed = true;
-        if (question.expectedConsentCount !== undefined && consents !== question.expectedConsentCount) {
-          consentCheckPassed = false;
-          audit.missingPatterns.push(`Expected ${question.expectedConsentCount} consent card(s), saw ${consents}`);
-        }
-
-        const truncatedCall = [...modelCalls].reverse().find((c) => c.finishReason === "length") || null;
-        const passed = audit.passed && consentCheckPassed && !truncatedCall;
-        let status = passed ? "PASS" : "FAIL";
-        let infraError = null;
-        let truncation = null;
-        if (truncatedCall) {
-          status = "TRUNCATED";
-          truncation = {
-            finishReason: "length",
-            model: truncatedCall.model,
-            contentChars: truncatedCall.contentChars,
-            usage: truncatedCall.usage,
-            reason: "Model stopped with finish_reason='length' before completing the reply (provider output/thinking token limit reached).",
-          };
-        } else if (!passed && exhausted) {
-          status = "INFRA_ERROR";
-          infraError = exhausted;
-        }
-
-        resultsById.set(question.id, {
-          ...audit,
-          status,
-          passed: status === "PASS",
-          durationMs: Date.now() - qStartMs,
-          replyText: redactSecrets(turnResult.text, activeKey),
-          toolsCalled,
-          consents,
-          modelCallsRecorded,
-          modelCalls,
-          tokenUsage,
-          retryCount,
-          truncation,
-          infraError,
-          resumed: false,
-        });
-      } catch (turnErr) {
-        if (abortSignal?.aborted || turnErr?.name === "AbortError") {
+      for (let qAttempt = 1; qAttempt <= maxQuestionAttempts; qAttempt += 1) {
+        if (abortSignal?.aborted) {
           interrupted = true;
           await persistSnapshot(true);
           break;
         }
 
-        const toolsCalled = extractToolsCalled(engine.trace?.events || [], activeKey);
-        const modelCalls = extractModelCalls(engine.trace?.events || []);
-        const tokenUsage = aggregateTokenUsage(modelCalls);
-        const modelCallsRecorded = mode === "stub" ? modelCallLog.length - beforeCalls : modelCalls.length;
-        const retryCount = resilientFetch?.tracker.questionRetries || 0;
-        const nonRetryable = resilientFetch?.tracker.nonRetryableFailures[0] || null;
-        const exhausted = resilientFetch?.tracker.exhaustedFailures[0] || null;
+        const attemptStartMs = Date.now();
+        resilientFetch?.tracker.resetQuestion();
+        cachedPeerArgs = null;
 
-        if (nonRetryable || isNonRetryable4xxError(turnErr)) {
-          await persistSnapshot(false);
-          throw new Error(nonRetryable?.message || sanitizeSecretText(turnErr?.message || String(turnErr), activeKey));
-        }
+        const html = await readFile(path.join(dirA, "index.html"), "utf8");
+        const doc = StubDocument.fromHtml(html, `${originA}/`);
+        const listeners = new Set();
+        const origWin = globalThis.window;
+        const origLoc = globalThis.location;
+        globalThis.location = new URL(`${originA}/`);
+        globalThis.window = {
+          addEventListener(type, fn) { if (type === "message") listeners.add(fn); },
+          removeEventListener(type, fn) { if (type === "message") listeners.delete(fn); },
+        };
 
-        if (exhausted || isRetryableInfraError(turnErr)) {
-          const infraError = exhausted || {
-            status: null,
-            attempts: retryCount + 1,
-            retryable: true,
-            message: sanitizeSecretText(turnErr?.message || String(turnErr), activeKey),
+        const origCreate = doc.createElement.bind(doc);
+        doc.createElement = (tag) => {
+          const el = origCreate(tag);
+          if (tag === "iframe") {
+            el.remove = () => { el.removed = true; };
+          }
+          return el;
+        };
+        const capturedToolResults = [];
+        doc.body.append = (...nodes) => {
+          for (const node of nodes) {
+            doc.body.children.push(node);
+            if (node instanceof StubElement && node.tag === "iframe" && node.src) {
+              const bUrl = new URL(node.src);
+              let allowed = [];
+              let connected = false;
+              const fw = {
+                postMessage(data, _t, ports = []) {
+                  if (connected || data?.protocol !== "nsdeploy-actions-v1" || data?.type !== "connect" || !ports[0]) return;
+                  connected = true;
+                  const port = ports[0];
+                  port.onmessage = async ({ data: rq }) => {
+                    try {
+                      if (rq.type === "catalog") {
+                        port.postMessage({
+                          id: rq.id,
+                          ok: true,
+                          value: allowed.map(({ name, description, inputSchema, outputSchema, effect, availability }) => ({
+                            name, description, inputSchema, outputSchema, effect, availability,
+                          })),
+                        });
+                      } else if (rq.type === "execute") {
+                        const entry = allowed.find((x) => x.name === rq.name);
+                        if (!entry) throw new Error("Action not exposed");
+                        const value = await entry.execute(rq.args, { requestId: rq.requestId, callerOrigin: originA });
+                        capturedToolResults.push(value);
+                        port.postMessage({ id: rq.id, ok: true, value });
+                      }
+                    } catch (e) {
+                      port.postMessage({ id: rq.id, ok: false, error: e.message });
+                    }
+                  };
+                  port.start();
+                },
+              };
+              node.contentWindow = fw;
+              void (async () => {
+                const targetDir = bUrl.origin === originB ? dirB : dirC;
+                const mod = await import(`${new URL(`file:///${path.join(targetDir, "bridge/bridge-actions.js").replace(/\\/g, "/")}`).href}?audit=${Date.now()}`);
+                const defs = [];
+                await mod.registerActions({ register: (d) => defs.push(d) });
+                allowed = defs.filter((d) => (d.callerOrigins || []).includes(originA) || (d.callerOrigins || []).includes("*"));
+                for (const fn of [...listeners]) {
+                  fn({ source: fw, origin: bUrl.origin, data: { protocol: "nsdeploy-actions-v1", type: "ready" } });
+                }
+              })();
+            }
+          }
+        };
+
+        globalThis.document = doc;
+        globalThis.Option = StubOption;
+
+        const { Engine } = await import(`../sites/design-studio/runtime/engine.js?audit=${question.id}_${qAttempt}_${Date.now()}`);
+        const engine = new Engine({
+          originUrl: originA,
+          byokKey: activeKey,
+          routerOverride: activeRouter,
+        });
+
+        let consents = 0;
+        const beforeCalls = modelCallLog.length;
+        let activePartAnalysis = null;
+
+        try {
+          await engine.loadTop();
+          const { App } = await import(`${new URL(`file:///${path.join(dirA, "script.js").replace(/\\/g, "/")}`).href}`);
+          if (question.initialSample) {
+            App.page.selectSample(question.initialSample, { orientationId: question.initialOrientation || null });
+          }
+          activePartAnalysis = App.page.getState()?.activePart?.analysis || null;
+
+          engine.onConsent = async (info) => {
+            consents += 1;
+            if (info.requestText.length > 140) {
+              throw new Error(`Consent requestText exceeded 140 chars: ${info.requestText.length}`);
+            }
+            return question.consentMode || "allow";
           };
-          resultsById.set(question.id, {
-            questionId: question.id,
-            status: "INFRA_ERROR",
-            passed: false,
-            durationMs: Date.now() - qStartMs,
-            claimCount: 0,
-            derivedNumbers: [],
-            ungroundedNumbers: [],
-            ungroundedToolArguments: [],
-            missingPatterns: [],
-            citationErrors: [],
-            unverifiedLeakErrors: [],
-            replyText: "",
+
+          const origExecute = engine.actions.execute.bind(engine.actions);
+          engine.actions.execute = async (...execArgs) => {
+            const receipts = await origExecute(...execArgs);
+            if (Array.isArray(receipts)) {
+              for (const r of receipts) {
+                if (r?.result) capturedToolResults.push(r.result);
+              }
+            }
+            return receipts;
+          };
+
+          const turnResult = await engine.runTurn(question.prompt);
+          const latestPartAnalysis = App.page.getState()?.activePart?.analysis || activePartAnalysis;
+          const toolsCalled = extractToolsCalled(engine.trace.events, activeKey);
+          const streamEdges = [...(resilientFetch?.tracker.streamEdges || [])];
+          const modelCalls = extractModelCalls(engine.trace.events).map((mc, idx) => ({
+            ...mc,
+            streamEdge: streamEdges[idx] || null,
+          }));
+          const tokenUsage = aggregateTokenUsage(modelCalls);
+          const modelCallsRecorded = mode === "stub" ? modelCallLog.length - beforeCalls : modelCalls.length;
+          const retryCount = resilientFetch?.tracker.questionRetries || 0;
+          const nonRetryable = resilientFetch?.tracker.nonRetryableFailures[0] || null;
+          const exhausted = resilientFetch?.tracker.exhaustedFailures[0] || null;
+
+          if (nonRetryable) {
+            await persistSnapshot(false);
+            throw new Error(nonRetryable.message);
+          }
+
+          const turnTraceToolResults = engine.trace.events
+            .filter((e) => e.phase === "end" && (e.result !== undefined || e.responsePayload !== undefined || e.output !== undefined))
+            .map((e) => e.result ?? e.responsePayload ?? e.output);
+
+          const audit = auditReply({
+            question,
+            replyText: turnResult.text,
+            toolResults: [...turnTraceToolResults, ...(turnResult.toolResults || []), ...capturedToolResults],
+            toolCalls: toolsCalled,
+            activePartAnalysis: latestPartAnalysis,
+            verifiedRules,
+          });
+
+          let consentCheckPassed = true;
+          if (question.expectedConsentCount !== undefined && consents !== question.expectedConsentCount) {
+            consentCheckPassed = false;
+            audit.missingPatterns.push(`Expected ${question.expectedConsentCount} consent card(s), saw ${consents}`);
+          }
+
+          const truncatedCall = [...modelCalls].reverse().find((c) => c.finishReason === "length") || null;
+          const lastCall = modelCalls[modelCalls.length - 1] || null;
+          const lastEdge = streamEdges[streamEdges.length - 1] || null;
+          const replyChars = String(turnResult.text || "").trim().length;
+          const isIncompleteStream = !truncatedCall && replyChars > 0 && (
+            (lastCall && lastCall.finishReason === null)
+            || (lastEdge && (!lastEdge.sawDone || lastEdge.closeReason === "eof_without_done" || lastEdge.closeReason === "stream_error"))
+          );
+
+          const passed = audit.passed && consentCheckPassed && !truncatedCall && !isIncompleteStream;
+          let status = passed ? "PASS" : "FAIL";
+          let infraError = null;
+          let truncation = null;
+          let incomplete = null;
+
+          if (truncatedCall) {
+            status = "TRUNCATED";
+            truncation = {
+              finishReason: "length",
+              model: truncatedCall.model,
+              contentChars: truncatedCall.contentChars,
+              usage: truncatedCall.usage,
+              reason: "Model stopped with finish_reason='length' before completing the reply (provider output/thinking token limit reached).",
+            };
+          } else if (isIncompleteStream) {
+            status = "INCOMPLETE";
+            const reasonParts = [];
+            if (lastCall?.finishReason === null) reasonParts.push("finishReason=null");
+            if (lastEdge && !lastEdge.sawDone) reasonParts.push("missing [DONE]");
+            if (lastEdge?.closeReason) reasonParts.push(`closeReason=${lastEdge.closeReason}`);
+            incomplete = {
+              reason: `Provider stream ended before normal completion (${reasonParts.join(", ") || "premature EOF"}).`,
+              finishReason: lastCall?.finishReason ?? null,
+              sawDone: lastEdge?.sawDone ?? null,
+              lastChunkKind: lastEdge?.lastChunkKind ?? null,
+              totalBytes: lastEdge?.totalBytes ?? null,
+              chunkCount: lastEdge?.chunkCount ?? null,
+              closeReason: lastEdge?.closeReason ?? null,
+              streamError: lastEdge?.streamError ?? null,
+            };
+          } else if (!passed && exhausted) {
+            status = "INFRA_ERROR";
+            infraError = exhausted;
+          }
+
+          const attemptDurationMs = Date.now() - attemptStartMs;
+          attemptsLog.push({
+            attempt: qAttempt,
+            status,
+            durationMs: attemptDurationMs,
+            modelCallsRecorded,
+            finishReasons: modelCalls.map((mc) => mc.finishReason),
+            streamEdges,
+            tokenUsage,
+            incomplete,
+            truncation,
+            replyChars,
+          });
+
+          const totalDurationMs = attemptsLog.reduce((sum, a) => sum + a.durationMs, 0);
+          finalQuestionRecord = {
+            ...audit,
+            status,
+            passed: status === "PASS",
+            durationMs: totalDurationMs,
+            replyText: redactSecrets(turnResult.text, activeKey),
             toolsCalled,
             consents,
             modelCallsRecorded,
             modelCalls,
+            streamEdges,
+            attempts: attemptsLog,
             tokenUsage,
             retryCount,
-            truncation: null,
+            truncation,
+            incomplete,
             infraError,
             resumed: false,
-          });
-        } else {
+          };
+
+          if (status === "INCOMPLETE" && qAttempt < maxQuestionAttempts && !abortSignal?.aborted) {
+            onProgress?.({
+              type: "retry_incomplete",
+              questionId: question.id,
+              shortId,
+              mode,
+              attempt: qAttempt,
+              maxRetries: retryIncomplete,
+              reason: incomplete?.reason || "INCOMPLETE stream",
+            });
+            continue;
+          }
+          break;
+        } catch (turnErr) {
+          if (abortSignal?.aborted || turnErr?.name === "AbortError") {
+            interrupted = true;
+            await persistSnapshot(true);
+            break;
+          }
+
+          const toolsCalled = extractToolsCalled(engine.trace?.events || [], activeKey);
+          const streamEdges = [...(resilientFetch?.tracker.streamEdges || [])];
+          const modelCalls = extractModelCalls(engine.trace?.events || []).map((mc, idx) => ({
+            ...mc,
+            streamEdge: streamEdges[idx] || null,
+          }));
+          const tokenUsage = aggregateTokenUsage(modelCalls);
+          const modelCallsRecorded = mode === "stub" ? modelCallLog.length - beforeCalls : modelCalls.length;
+          const retryCount = resilientFetch?.tracker.questionRetries || 0;
+          const nonRetryable = resilientFetch?.tracker.nonRetryableFailures[0] || null;
+          const exhausted = resilientFetch?.tracker.exhaustedFailures[0] || null;
+
+          if (nonRetryable || isNonRetryable4xxError(turnErr)) {
+            await persistSnapshot(false);
+            throw new Error(nonRetryable?.message || sanitizeSecretText(turnErr?.message || String(turnErr), activeKey));
+          }
+
+          if (exhausted || isRetryableInfraError(turnErr)) {
+            const infraError = exhausted || {
+              status: null,
+              attempts: retryCount + 1,
+              retryable: true,
+              message: sanitizeSecretText(turnErr?.message || String(turnErr), activeKey),
+            };
+            const attemptDurationMs = Date.now() - attemptStartMs;
+            attemptsLog.push({
+              attempt: qAttempt,
+              status: "INFRA_ERROR",
+              durationMs: attemptDurationMs,
+              modelCallsRecorded,
+              finishReasons: modelCalls.map((mc) => mc.finishReason),
+              streamEdges,
+              tokenUsage,
+              incomplete: null,
+              truncation: null,
+              replyChars: 0,
+            });
+            finalQuestionRecord = {
+              questionId: question.id,
+              status: "INFRA_ERROR",
+              passed: false,
+              durationMs: attemptsLog.reduce((sum, a) => sum + a.durationMs, 0),
+              claimCount: 0,
+              derivedNumbers: [],
+              ungroundedNumbers: [],
+              ungroundedToolArguments: [],
+              missingPatterns: [],
+              citationErrors: [],
+              unverifiedLeakErrors: [],
+              replyText: "",
+              toolsCalled,
+              consents,
+              modelCallsRecorded,
+              modelCalls,
+              streamEdges,
+              attempts: attemptsLog,
+              tokenUsage,
+              retryCount,
+              truncation: null,
+              incomplete: null,
+              infraError,
+              resumed: false,
+            };
+            break;
+          }
+
           await persistSnapshot(false);
           throw new Error(sanitizeSecretText(turnErr?.message || String(turnErr), activeKey));
+        } finally {
+          globalThis.window = origWin;
+          globalThis.location = origLoc;
         }
-      } finally {
-        globalThis.window = origWin;
-        globalThis.location = origLoc;
       }
 
-      await persistSnapshot(false);
-      onProgress?.({ type: "question_done", shortId, mode, result: resultsById.get(question.id) });
+      if (interrupted) {
+        break;
+      }
+
+      if (finalQuestionRecord) {
+        resultsById.set(question.id, finalQuestionRecord);
+        await persistSnapshot(false);
+        onProgress?.({ type: "question_done", shortId, mode, result: finalQuestionRecord });
+      }
     }
 
     const finalReport = buildAuditReport({
@@ -1721,6 +1952,7 @@ export async function runAuditSuite({
       minIntervalMs,
       maxAttempts,
       maxTokens,
+      retryIncomplete,
       totalQuestions: qDoc.questions.length,
       orderedQuestionIds,
       resultsById,
@@ -1750,6 +1982,7 @@ if (isCli) {
   let minIntervalMs = null;
   let maxAttempts = DEFAULT_MAX_ATTEMPTS;
   let maxTokens = null;
+  let retryIncomplete = 1;
   let resume = false;
 
   for (let i = 2; i < process.argv.length; i += 1) {
@@ -1762,6 +1995,7 @@ if (isCli) {
     else if (a === "--min-interval-ms") minIntervalMs = Number(process.argv[++i]);
     else if (a === "--max-attempts") maxAttempts = Number(process.argv[++i]);
     else if (a === "--max-tokens") maxTokens = Number(process.argv[++i]);
+    else if (a === "--retry-incomplete") retryIncomplete = Number(process.argv[++i]);
     else if (a === "--resume") resume = true;
     else throw new Error(`Unknown flag: ${a}`);
   }
@@ -1788,6 +2022,7 @@ if (isCli) {
       minIntervalMs: effectiveInterval,
       maxAttempts,
       maxTokens,
+      retryIncomplete,
       abortSignal: controller.signal,
       onProgress: (ev) => {
         if (ev.type === "question_start") {
@@ -1796,6 +2031,8 @@ if (isCli) {
           console.log(`${ev.shortId} [${ev.mode}] ${ev.questionId} SKIPPED (resumed PASS)`);
         } else if (ev.type === "retry") {
           console.error(`${ev.shortId} [${ev.mode}] retry ${ev.attempt}/${ev.maxAttempts - 1} (${ev.reason}, wait ${(ev.delayMs / 1000).toFixed(1)}s)`);
+        } else if (ev.type === "retry_incomplete") {
+          console.error(`${ev.shortId} [${ev.mode}] INCOMPLETE on attempt ${ev.attempt}; retrying (${ev.attempt}/${ev.maxRetries}): ${ev.reason}`);
         } else if (ev.type === "question_done") {
           const r = ev.result;
           const sec = ((r.durationMs || 0) / 1000).toFixed(1);
@@ -1826,6 +2063,8 @@ if (isCli) {
         console.error(`FAIL ${r.questionId}:`, JSON.stringify(r));
       } else if (r.status === "TRUNCATED") {
         console.error(`TRUNCATED ${r.questionId}: ${r.truncation?.reason || "finish_reason=length"}`, JSON.stringify({ modelCalls: r.modelCalls, tokenUsage: r.tokenUsage }));
+      } else if (r.status === "INCOMPLETE") {
+        console.error(`INCOMPLETE ${r.questionId}: ${r.incomplete?.reason || "premature EOF"}`, JSON.stringify({ attempts: r.attempts, streamEdges: r.streamEdges }));
       } else if (r.status === "INFRA_ERROR") {
         console.error(`INFRA_ERROR ${r.questionId}:`, JSON.stringify(r.infraError));
       }
@@ -1834,6 +2073,7 @@ if (isCli) {
       const reasons = [];
       if (report.failedCount > 0) reasons.push(`${report.failedCount} failed`);
       if (report.truncatedCount > 0) reasons.push(`${report.truncatedCount} truncated`);
+      if (report.incompleteCount > 0) reasons.push(`${report.incompleteCount} incomplete`);
       if (report.infraErrorCount > 0) reasons.push(`${report.infraErrorCount} infra-error`);
       if (!report.complete) reasons.push(`complete: false (${report.pendingCount} pending)`);
       if (report.interrupted) reasons.push("interrupted by signal");

@@ -46,3 +46,21 @@ Inspection of the unmodified upstream [`sites/design-studio/runtime/llm.js`](../
 - **Normalized `mustMatch` (`normalizeMatchText`):** Natural-language `mustMatch` phrases normalize case, whitespace, hyphens, and underscores (so `"found in source"` matches `"found-in-source"`, and `"primary_experiment"` matches `"Primary experiment"`), while exact identifiers (`DFAM-*` rule IDs, `https://doi.org/...` URLs) still require exact case-insensitive substring matching without normalization.
 - **Derived tool numbers (`findDerivedNumber`):** Numbers not directly present in grounded outputs (e.g., unit rates `0.55` from `32.18 / 58.5` or `0.09` from `2.70 / 30` in `Q7_dual_workshop_compare`) are classified separately in `derivedNumbers` only when they match the ratio (`a / b`) or product (`a * b`) of two positive non-identity numbers from **executed `toolResults` only** within decimal rounding tolerance — and never when `forbidUnverifiedRuleNumbers` is enabled. Numbers unrelated to tool results remain `ungroundedNumbers` (`FAIL`).
 
+## Phase 8: Provider SSE Premature EOF (`INCOMPLETE`), Quote Label Fidelity & Strict Derived Grounding
+
+### 1. Why Q4 Still Stopped Mid-Heading at 1067 Chars with `--max-tokens 4096`
+
+During the Phase 7 live run (`gemini-3.5-flash-lite`, `--max-tokens 4096`), `Q4_sourced_rules` still cut off mid-bullet at 1067 characters (`LPBF-BORE` heading incomplete), while the second model call reported `finishReason: null`:
+
+- **Verified cause is provider-side premature SSE stream EOF, not `max_tokens` or `runtime/llm.js`:**
+  Even with an explicit 4096-token budget, `LlmClient._readSse()` received end-of-stream (`done: true`) before any chunk carried `finish_reason` or a `data: [DONE]` terminator. Unmodified [`sites/design-studio/runtime/llm.js`](../sites/design-studio/runtime/llm.js) simply stops its `for (;;)` loop on `done: true` and returns the partial buffered text with `finishReason: null`.
+- **Mitigation without modifying `runtime/`:**
+  1. **Stream-edge instrumentation (`createResilientLlmFetch`):** Wraps `resp.body` in a pass-through `ReadableStream` that logs ONLY edge telemetry (`sawDone`, `lastChunkKind`, `lastFinishReason`, `totalBytes`, `chunkCount`, `sseEventCount`, `closeReason`, `streamError`) — never storing body text, API keys, or headers.
+  2. **`INCOMPLETE` outcome class & `--retry-incomplete N` (default `1`):** Any non-`length` turn with content where `finishReason === null`, `!sawDone`, or `closeReason` is `eof_without_done` / `stream_error` is classified as `INCOMPLETE` (part of the truncation/incomplete family, distinct from grounding `FAIL`). When `retryIncomplete >= 1`, `runAuditSuite` automatically retries the question and records every attempt in `attempts[]`.
+
+### 2. Quote Label Fidelity (`Q6`) & Strict `derivedNumbers`
+
+- **Quote relay enforcement:** Design Studio and both workshop assistants (plus Desk Kit [`tools/desk-kit/generate_workshop.mjs`](../tools/desk-kit/generate_workshop.mjs)) explicitly require relaying the literal `"SYNTHETIC DEMO QUOTE"` label and the workshop's `siteUrl` / `workshopUrl`, keeping `Q6_single_workshop_quote` strict (`["SYNTHETIC DEMO QUOTE", "40.14", "http://"]`).
+- **Tightened `derivedNumbers`:** Restricted to claims with `>= 2` decimal places (`decimals >= 2`; integers and 1-decimal numbers are rejected unless directly grounded) derived strictly from two operands within the **same single tool call's output** (no cross-tool combinations).
+
+
