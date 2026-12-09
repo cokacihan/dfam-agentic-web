@@ -39,6 +39,8 @@ export const DEFAULT_MAX_ATTEMPTS = 6;
 export const DEFAULT_BASE_DELAY_MS = 2000;
 export const DEFAULT_MAX_DELAY_MS = 32000;
 export const MAX_RETRY_AFTER_MS = 300000;
+export const ESTIMATED_CALLS_PER_RUN = 30;
+export const FREE_TIER_RPD_LIMIT = 500;
 
 /**
  * Strip any secret tokens or Bearer credentials from error/diagnostic strings.
@@ -666,19 +668,34 @@ export function normalizeMatchText(text) {
 /**
  * Check whether a claim with >= 2 decimal places equals the ratio (a / b) or product (a * b)
  * of two positive non-identity numbers present within the SAME executed tool result, within
- * decimal rounding tolerance. Rejects integers, 1-decimal claims, and cross-tool combinations.
+ * decimal rounding tolerance. When `replyNumericValues` is supplied (as in `auditReply`),
+ * BOTH operands `a` and `b` MUST also appear in the reply text itself so coincidental hidden
+ * ratios (such as `0.22 = 2 / 9`) are rejected. Rejects integers, 1-decimal claims, and
+ * cross-tool combinations.
  *
  * @param {{raw: string, value: number}} claim
  * @param {Array<Iterable<number>>|Iterable<number>} toolResultBuckets
+ * @param {Iterable<number>|null} [replyNumericValues]
  * @returns {object|null}
  */
-export function findDerivedNumber(claim, toolResultBuckets) {
+export function findDerivedNumber(claim, toolResultBuckets, replyNumericValues = null) {
   const dotIdx = String(claim?.raw || "").indexOf(".");
   const decimals = dotIdx >= 0 ? String(claim.raw).length - dotIdx - 1 : 0;
   if (decimals < 2) return null;
 
   const rawList = Array.isArray(toolResultBuckets) ? toolResultBuckets : [toolResultBuckets];
   const buckets = rawList.every((b) => typeof b === "number") ? [rawList] : rawList;
+
+  const replyList = replyNumericValues
+    ? [...new Set([...replyNumericValues].filter((n) => typeof n === "number" && Number.isFinite(n)))]
+    : null;
+  const inReply = (v) => {
+    if (!replyList) return true;
+    for (const r of replyList) {
+      if (Math.abs(r - v) <= 1e-4) return true;
+    }
+    return false;
+  };
 
   const tol = Math.min(0.005, (0.5 * (10 ** (-decimals))) + 1e-9);
   const matchesClaim = (computed) => {
@@ -687,7 +704,11 @@ export function findDerivedNumber(claim, toolResultBuckets) {
   };
 
   for (let bucketIdx = 0; bucketIdx < buckets.length; bucketIdx += 1) {
-    const vals = [...new Set([...(buckets[bucketIdx] || [])].filter((n) => typeof n === "number" && Number.isFinite(n) && n > 0 && Math.abs(n - 1) > 1e-9))];
+    const vals = [...new Set(
+      [...(buckets[bucketIdx] || [])].filter(
+        (n) => typeof n === "number" && Number.isFinite(n) && n > 0 && Math.abs(n - 1) > 1e-9 && inReply(n),
+      ),
+    )];
     if (vals.length < 2) continue;
 
     for (let i = 0; i < vals.length; i += 1) {
@@ -758,11 +779,14 @@ export function auditReply({
     return false;
   };
 
+  const replyGroundedValues = claims.filter((c) => isGrounded(c.value)).map((c) => c.value);
   const ungroundedNumbers = [];
   const derivedNumbers = [];
   for (const claim of claims) {
     if (isGrounded(claim.value)) continue;
-    const derived = question?.forbidUnverifiedRuleNumbers ? null : findDerivedNumber(claim, toolResultBuckets);
+    const derived = question?.forbidUnverifiedRuleNumbers
+      ? null
+      : findDerivedNumber(claim, toolResultBuckets, replyGroundedValues);
     if (derived) {
       derivedNumbers.push(derived);
     } else {
@@ -1972,6 +1996,306 @@ export async function runAuditSuite({
   }
 }
 
+/**
+ * Categorize failure reasons for a single non-PASS question result for stability aggregation.
+ *
+ * @param {object} result
+ * @returns {string[]}
+ */
+export function classifyQuestionFailures(result) {
+  if (!result || result.status === "PASS") return [];
+  if (result.status === "TRUNCATED") return ["truncated"];
+  if (result.status === "INCOMPLETE") return ["incomplete"];
+  if (result.status === "INFRA_ERROR") return ["infra_error"];
+
+  const cats = [];
+  if ((result.ungroundedNumbers || []).length > 0) cats.push("ungrounded_number");
+  if ((result.ungroundedToolArguments || []).length > 0) cats.push("ungrounded_tool_argument");
+  if ((result.citationErrors || []).length > 0) cats.push("missing_citation");
+  if ((result.unverifiedLeakErrors || []).length > 0) cats.push("unverified_leak");
+  const missing = result.missingPatterns || [];
+  if (missing.some((m) => /^Expected \d+ consent card/.test(String(m)))) cats.push("consent_mismatch");
+  if (missing.some((m) => !/^Expected \d+ consent card/.test(String(m)))) cats.push("missing_pattern");
+  return cats.length > 0 ? cats : ["other_fail"];
+}
+
+/**
+ * Estimate model calls and check against the 500 RPD free-tier quota before running --repeat N.
+ *
+ * @returns {object}
+ */
+export function estimateRepeatQuota({ repeat = 1, totalQuestions = 8 } = {}) {
+  const estimatedCallsPerRun = Math.max(1, Math.round((totalQuestions / 8) * ESTIMATED_CALLS_PER_RUN));
+  const estimatedTotalCalls = repeat * estimatedCallsPerRun;
+  return {
+    repeat,
+    totalQuestions,
+    estimatedCallsPerRun,
+    estimatedTotalCalls,
+    dailyQuotaLimit: FREE_TIER_RPD_LIMIT,
+    quotaExceededWarning: estimatedTotalCalls > FREE_TIER_RPD_LIMIT,
+  };
+}
+
+/**
+ * Aggregate multiple runAuditSuite() runs into a per-question stability report.
+ *
+ * @returns {object}
+ */
+export function buildRepeatAuditReport({
+  mode,
+  modelName = null,
+  routerUrl = null,
+  repeat = 1,
+  minIntervalMs = 0,
+  maxAttempts = DEFAULT_MAX_ATTEMPTS,
+  maxTokens = null,
+  retryIncomplete = 1,
+  totalQuestions = 0,
+  orderedQuestionIds = [],
+  runs = [],
+  startedAt = new Date().toISOString(),
+  interrupted = false,
+}) {
+  const quota = estimateRepeatQuota({ repeat, totalQuestions });
+  const perQuestionStability = orderedQuestionIds.map((qid) => {
+    const statusCounts = { PASS: 0, FAIL: 0, TRUNCATED: 0, INCOMPLETE: 0, INFRA_ERROR: 0 };
+    const failureCategoryCounts = {};
+    let runsCompleted = 0;
+
+    for (const run of runs) {
+      const rec = (run.results || []).find((r) => r.questionId === qid);
+      if (!rec) continue;
+      runsCompleted += 1;
+      const st = rec.status || (rec.passed ? "PASS" : "FAIL");
+      statusCounts[st] = (statusCounts[st] || 0) + 1;
+      for (const cat of classifyQuestionFailures(rec)) {
+        failureCategoryCounts[cat] = (failureCategoryCounts[cat] || 0) + 1;
+      }
+    }
+
+    const passCount = statusCounts.PASS;
+    const passRate = runsCompleted > 0 ? Number((passCount / runsCompleted).toFixed(4)) : 0;
+    return {
+      questionId: qid,
+      runsCompleted,
+      passCount,
+      passRate,
+      passRatePercent: `${(passRate * 100).toFixed(1)}%`,
+      statusCounts,
+      failureCategoryCounts,
+    };
+  });
+
+  const completedRuns = runs.length;
+  const fullPassRuns = runs.filter((r) => r.allPassed).length;
+  const totalQuestionSlots = perQuestionStability.reduce((s, q) => s + q.runsCompleted, 0);
+  const totalQuestionPasses = perQuestionStability.reduce((s, q) => s + q.passCount, 0);
+  const overallQuestionPassRate = totalQuestionSlots > 0
+    ? Number((totalQuestionPasses / totalQuestionSlots).toFixed(4))
+    : 0;
+
+  let promptTokens = 0;
+  let completionTokens = 0;
+  let reasoningTokens = 0;
+  let totalTokens = 0;
+  let reportedCalls = 0;
+  let hasAnyTokens = false;
+  let hasReasoning = false;
+  for (const run of runs) {
+    const tu = run.tokenUsage;
+    if (tu && tu.totalTokens !== null) {
+      hasAnyTokens = true;
+      promptTokens += tu.promptTokens || 0;
+      completionTokens += tu.completionTokens || 0;
+      totalTokens += tu.totalTokens || 0;
+      reportedCalls += tu.reportedCalls || 0;
+      if (tu.reasoningTokens !== null) {
+        hasReasoning = true;
+        reasoningTokens += tu.reasoningTokens;
+      }
+    }
+  }
+
+  const complete = completedRuns === repeat && runs.every((r) => r.complete) && !interrupted;
+  const allRunsPassed = complete && fullPassRuns === repeat;
+
+  return {
+    schemaVersion: 2,
+    kind: "repeat_stability_audit",
+    mode,
+    modelName,
+    routerUrl: mode === "live" ? routerUrl : null,
+    repeat,
+    completedRuns,
+    fullPassRuns,
+    complete,
+    interrupted,
+    allRunsPassed,
+    allPassed: allRunsPassed,
+    totalQuestions,
+    totalQuestionSlots,
+    totalQuestionPasses,
+    overallQuestionPassRate,
+    overallQuestionPassRatePercent: `${(overallQuestionPassRate * 100).toFixed(1)}%`,
+    quota,
+    rateLimitMinIntervalMs: minIntervalMs,
+    maxAttempts,
+    maxTokens,
+    retryIncomplete,
+    tokenUsage: hasAnyTokens
+      ? {
+        promptTokens,
+        completionTokens,
+        reasoningTokens: hasReasoning ? reasoningTokens : null,
+        totalTokens,
+        reportedCalls,
+      }
+      : { promptTokens: null, completionTokens: null, reasoningTokens: null, totalTokens: null, reportedCalls: 0 },
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    perQuestionStability,
+    runs: runs.map((run, idx) => ({ runIndex: idx + 1, ...run })),
+  };
+}
+
+/**
+ * Format human-readable stability summary for --repeat N runs.
+ *
+ * @param {object} repeatReport
+ * @returns {string}
+ */
+export function formatRepeatAuditSummary(repeatReport) {
+  const lines = [
+    `Stability Audit (${repeatReport.mode}, repeat=${repeatReport.repeat}): ${repeatReport.fullPassRuns}/${repeatReport.completedRuns} full-pass runs, ${repeatReport.totalQuestionPasses}/${repeatReport.totalQuestionSlots} question passes (${repeatReport.overallQuestionPassRatePercent})`,
+  ];
+  for (const q of repeatReport.perQuestionStability || []) {
+    const statusBits = Object.entries(q.statusCounts || {})
+      .filter(([, count]) => count > 0)
+      .map(([k, v]) => `${k}=${v}`)
+      .join(", ");
+    const failBits = Object.entries(q.failureCategoryCounts || {})
+      .map(([k, v]) => `${k}=${v}`)
+      .join(", ");
+    lines.push(
+      `  ${q.questionId}: ${q.passCount}/${q.runsCompleted} pass (${q.passRatePercent}) [${statusBits}${failBits ? `; failures: ${failBits}` : ""}]`,
+    );
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Execute N sequential audit runs for stability measurement, respecting --min-interval-ms
+ * between consecutive runs, estimating quota upfront, and persisting incremental JSON.
+ */
+export async function runRepeatedAuditSuite(opts = {}) {
+  const repeat = opts.repeat ?? 1;
+  if (!Number.isInteger(repeat) || repeat < 1) {
+    throw new Error(`Invalid --repeat value "${repeat}"; expected a positive integer >= 1.`);
+  }
+  if (repeat === 1) {
+    return runAuditSuite(opts);
+  }
+
+  const questionsPath = opts.questionsPath || DEFAULT_QUESTIONS;
+  const qDoc = JSON.parse(await readFile(questionsPath, "utf8"));
+  const orderedQuestionIds = qDoc.questions.map((q) => q.id);
+  const totalQuestions = orderedQuestionIds.length;
+  const mode = opts.mode || "stub";
+  const minIntervalMs = opts.minIntervalMs ?? (mode === "live" ? DEFAULT_MIN_INTERVAL_MS : 0);
+  const sleepFn = opts.sleepImpl || ((ms) => delay(ms, undefined, opts.abortSignal ? { signal: opts.abortSignal } : undefined));
+  const quota = estimateRepeatQuota({ repeat, totalQuestions });
+
+  opts.onProgress?.({
+    type: "quota_plan",
+    mode,
+    minIntervalMs,
+    ...quota,
+  });
+
+  const startedAt = new Date().toISOString();
+  const runs = [];
+  let interrupted = false;
+  let lastModelName = opts.modelName || null;
+  let lastRouterUrl = opts.routerUrl || null;
+
+  for (let runIdx = 1; runIdx <= repeat; runIdx += 1) {
+    if (opts.abortSignal?.aborted) {
+      interrupted = true;
+      break;
+    }
+    if (runIdx > 1 && minIntervalMs > 0) {
+      try {
+        await sleepFn(minIntervalMs);
+      } catch (err) {
+        if (opts.abortSignal?.aborted || err?.name === "AbortError") {
+          interrupted = true;
+          break;
+        }
+        throw err;
+      }
+    }
+
+    opts.onProgress?.({ type: "repeat_run_start", runIndex: runIdx, repeat, mode });
+    const runReport = await runAuditSuite({
+      ...opts,
+      outFile: null,
+      resume: false,
+      onProgress: (ev) => opts.onProgress?.({ ...ev, runIndex: runIdx, repeat }),
+    });
+    runs.push(runReport);
+    lastModelName = runReport.modelName || lastModelName;
+    lastRouterUrl = runReport.routerUrl || lastRouterUrl;
+    if (runReport.interrupted || opts.abortSignal?.aborted) {
+      interrupted = true;
+    }
+
+    const snap = buildRepeatAuditReport({
+      mode,
+      modelName: lastModelName,
+      routerUrl: lastRouterUrl,
+      repeat,
+      minIntervalMs,
+      maxAttempts: opts.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+      maxTokens: opts.maxTokens ?? null,
+      retryIncomplete: opts.retryIncomplete ?? 1,
+      totalQuestions,
+      orderedQuestionIds,
+      runs,
+      startedAt,
+      interrupted,
+    });
+    if (opts.outFile) {
+      await writeReportAtomic(opts.outFile, snap);
+    }
+    opts.onProgress?.({ type: "repeat_run_done", runIndex: runIdx, repeat, mode, runReport });
+
+    if (interrupted) {
+      break;
+    }
+  }
+
+  const finalRepeatReport = buildRepeatAuditReport({
+    mode,
+    modelName: lastModelName,
+    routerUrl: lastRouterUrl,
+    repeat,
+    minIntervalMs,
+    maxAttempts: opts.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+    maxTokens: opts.maxTokens ?? null,
+    retryIncomplete: opts.retryIncomplete ?? 1,
+    totalQuestions,
+    orderedQuestionIds,
+    runs,
+    startedAt,
+    interrupted,
+  });
+  if (opts.outFile) {
+    await writeReportAtomic(opts.outFile, finalRepeatReport);
+  }
+  return finalRepeatReport;
+}
+
 const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 if (isCli) {
   let mode = "stub";
@@ -1983,6 +2307,7 @@ if (isCli) {
   let maxAttempts = DEFAULT_MAX_ATTEMPTS;
   let maxTokens = null;
   let retryIncomplete = 1;
+  let repeat = 1;
   let resume = false;
 
   for (let i = 2; i < process.argv.length; i += 1) {
@@ -1996,8 +2321,16 @@ if (isCli) {
     else if (a === "--max-attempts") maxAttempts = Number(process.argv[++i]);
     else if (a === "--max-tokens") maxTokens = Number(process.argv[++i]);
     else if (a === "--retry-incomplete") retryIncomplete = Number(process.argv[++i]);
+    else if (a === "--repeat") repeat = Number(process.argv[++i]);
     else if (a === "--resume") resume = true;
     else throw new Error(`Unknown flag: ${a}`);
+  }
+
+  if (!Number.isInteger(repeat) || repeat < 1) {
+    throw new Error(`Invalid --repeat value "${repeat}"; expected a positive integer >= 1.`);
+  }
+  if (repeat > 1 && resume) {
+    throw new Error("--resume cannot be combined with --repeat > 1; use a fresh --out file for multi-run stability measurement.");
   }
 
   const effectiveInterval = minIntervalMs !== null ? minIntervalMs : (mode === "live" ? DEFAULT_MIN_INTERVAL_MS : 0);
@@ -2012,73 +2345,124 @@ if (isCli) {
   process.on("SIGTERM", handleInterrupt);
 
   try {
-    const report = await runAuditSuite({
-      mode,
-      routerUrl,
-      modelName,
-      envFile,
-      outFile,
-      resume,
-      minIntervalMs: effectiveInterval,
-      maxAttempts,
-      maxTokens,
-      retryIncomplete,
-      abortSignal: controller.signal,
-      onProgress: (ev) => {
-        if (ev.type === "question_start") {
-          console.log(`${ev.shortId} [${ev.mode}] starting (${ev.questionId})...`);
-        } else if (ev.type === "skipped_resumed") {
-          console.log(`${ev.shortId} [${ev.mode}] ${ev.questionId} SKIPPED (resumed PASS)`);
-        } else if (ev.type === "retry") {
-          console.error(`${ev.shortId} [${ev.mode}] retry ${ev.attempt}/${ev.maxAttempts - 1} (${ev.reason}, wait ${(ev.delayMs / 1000).toFixed(1)}s)`);
-        } else if (ev.type === "retry_incomplete") {
-          console.error(`${ev.shortId} [${ev.mode}] INCOMPLETE on attempt ${ev.attempt}; retrying (${ev.attempt}/${ev.maxRetries}): ${ev.reason}`);
-        } else if (ev.type === "question_done") {
-          const r = ev.result;
-          const sec = ((r.durationMs || 0) / 1000).toFixed(1);
-          const u = r.tokenUsage;
-          const tokStr = u && u.totalTokens !== null
-            ? `${u.totalTokens} tokens [p=${u.promptTokens ?? "?"}, c=${u.completionTokens ?? "?"}${u.reasoningTokens !== null ? `, r=${u.reasoningTokens}` : ""}]`
-            : "tokens=n/a";
-          console.log(`${ev.shortId} [${ev.mode}] ${r.questionId} ${r.status} (${r.modelCallsRecorded} model calls, ${sec} s, ${tokStr})`);
+    const onProgress = (ev) => {
+      const runTag = ev.repeat && ev.repeat > 1 && ev.runIndex ? `[run ${ev.runIndex}/${ev.repeat}] ` : "";
+      if (ev.type === "quota_plan") {
+        console.log(
+          `Stability plan (${ev.mode}): repeat=${ev.repeat}, ${ev.totalQuestions} questions/run, est. ~${ev.estimatedCallsPerRun} calls/run (~${ev.estimatedTotalCalls} total calls; free-tier quota ${ev.dailyQuotaLimit} RPD, min-interval=${ev.minIntervalMs} ms).`,
+        );
+        if (ev.quotaExceededWarning) {
+          console.error(
+            `WARNING: Estimated ~${ev.estimatedTotalCalls} model calls exceeds the ${ev.dailyQuotaLimit} requests/day (RPD) free-tier quota!`,
+          );
         }
-      },
-    });
+      } else if (ev.type === "repeat_run_start") {
+        console.log(`=== Run ${ev.runIndex}/${ev.repeat} (${ev.mode}) ===`);
+      } else if (ev.type === "repeat_run_done") {
+        console.log(`[run ${ev.runIndex}/${ev.repeat}] ${formatAuditSummary(ev.runReport)}`);
+      } else if (ev.type === "question_start") {
+        console.log(`${runTag}${ev.shortId} [${ev.mode}] starting (${ev.questionId})...`);
+      } else if (ev.type === "skipped_resumed") {
+        console.log(`${runTag}${ev.shortId} [${ev.mode}] ${ev.questionId} SKIPPED (resumed PASS)`);
+      } else if (ev.type === "retry") {
+        console.error(`${runTag}${ev.shortId} [${ev.mode}] retry ${ev.attempt}/${ev.maxAttempts - 1} (${ev.reason}, wait ${(ev.delayMs / 1000).toFixed(1)}s)`);
+      } else if (ev.type === "retry_incomplete") {
+        console.error(`${runTag}${ev.shortId} [${ev.mode}] INCOMPLETE on attempt ${ev.attempt}; retrying (${ev.attempt}/${ev.maxRetries}): ${ev.reason}`);
+      } else if (ev.type === "question_done") {
+        const r = ev.result;
+        const sec = ((r.durationMs || 0) / 1000).toFixed(1);
+        const u = r.tokenUsage;
+        const tokStr = u && u.totalTokens !== null
+          ? `${u.totalTokens} tokens [p=${u.promptTokens ?? "?"}, c=${u.completionTokens ?? "?"}${u.reasoningTokens !== null ? `, r=${u.reasoningTokens}` : ""}]`
+          : "tokens=n/a";
+        console.log(`${runTag}${ev.shortId} [${ev.mode}] ${r.questionId} ${r.status} (${r.modelCallsRecorded} model calls, ${sec} s, ${tokStr})`);
+      }
+    };
+
+    const report = repeat > 1
+      ? await runRepeatedAuditSuite({
+        repeat,
+        mode,
+        routerUrl,
+        modelName,
+        envFile,
+        outFile,
+        minIntervalMs: effectiveInterval,
+        maxAttempts,
+        maxTokens,
+        retryIncomplete,
+        abortSignal: controller.signal,
+        onProgress,
+      })
+      : await runAuditSuite({
+        mode,
+        routerUrl,
+        modelName,
+        envFile,
+        outFile,
+        resume,
+        minIntervalMs: effectiveInterval,
+        maxAttempts,
+        maxTokens,
+        retryIncomplete,
+        abortSignal: controller.signal,
+        onProgress,
+      });
 
     if (outFile) {
       await writeReportAtomic(outFile, report);
     }
-    console.log(formatAuditSummary(report));
-    if (report.tokenUsage?.totalTokens !== null) {
-      const tu = report.tokenUsage;
-      console.log(
-        `Tokens (${report.mode}): total=${tu.totalTokens} (prompt=${tu.promptTokens ?? "?"}, completion=${tu.completionTokens ?? "?"}${tu.reasoningTokens !== null ? `, reasoning=${tu.reasoningTokens}` : ""}, calls=${tu.reportedCalls})`,
-      );
-    }
-    if (!report.complete) {
-      console.error(`Incomplete audit run (complete: false, interrupted: ${report.interrupted}): ${report.pendingCount} question(s) pending; partial results never pass.`);
-    }
-    for (const r of report.results) {
-      if (r.status === "FAIL") {
-        console.error(`FAIL ${r.questionId}:`, JSON.stringify(r));
-      } else if (r.status === "TRUNCATED") {
-        console.error(`TRUNCATED ${r.questionId}: ${r.truncation?.reason || "finish_reason=length"}`, JSON.stringify({ modelCalls: r.modelCalls, tokenUsage: r.tokenUsage }));
-      } else if (r.status === "INCOMPLETE") {
-        console.error(`INCOMPLETE ${r.questionId}: ${r.incomplete?.reason || "premature EOF"}`, JSON.stringify({ attempts: r.attempts, streamEdges: r.streamEdges }));
-      } else if (r.status === "INFRA_ERROR") {
-        console.error(`INFRA_ERROR ${r.questionId}:`, JSON.stringify(r.infraError));
+
+    if (repeat > 1) {
+      console.log(formatRepeatAuditSummary(report));
+      if (report.tokenUsage?.totalTokens !== null) {
+        const tu = report.tokenUsage;
+        console.log(
+          `Tokens (${report.mode}, repeat=${report.repeat}): total=${tu.totalTokens} (prompt=${tu.promptTokens ?? "?"}, completion=${tu.completionTokens ?? "?"}${tu.reasoningTokens !== null ? `, reasoning=${tu.reasoningTokens}` : ""}, calls=${tu.reportedCalls})`,
+        );
       }
-    }
-    if (!report.allPassed) {
-      const reasons = [];
-      if (report.failedCount > 0) reasons.push(`${report.failedCount} failed`);
-      if (report.truncatedCount > 0) reasons.push(`${report.truncatedCount} truncated`);
-      if (report.incompleteCount > 0) reasons.push(`${report.incompleteCount} incomplete`);
-      if (report.infraErrorCount > 0) reasons.push(`${report.infraErrorCount} infra-error`);
-      if (!report.complete) reasons.push(`complete: false (${report.pendingCount} pending)`);
-      if (report.interrupted) reasons.push("interrupted by signal");
-      console.error(`Exiting with code 1 because: ${reasons.join(", ")}.`);
-      process.exitCode = 1;
+      if (!report.complete) {
+        console.error(`Incomplete stability run (complete: false, completedRuns=${report.completedRuns}/${report.repeat}, interrupted=${report.interrupted}).`);
+      }
+      if (!report.allPassed) {
+        console.error(
+          `Exiting with code 1 because: ${report.fullPassRuns}/${report.completedRuns} runs passed all questions (${report.overallQuestionPassRatePercent} question pass rate).`,
+        );
+        process.exitCode = 1;
+      }
+    } else {
+      console.log(formatAuditSummary(report));
+      if (report.tokenUsage?.totalTokens !== null) {
+        const tu = report.tokenUsage;
+        console.log(
+          `Tokens (${report.mode}): total=${tu.totalTokens} (prompt=${tu.promptTokens ?? "?"}, completion=${tu.completionTokens ?? "?"}${tu.reasoningTokens !== null ? `, reasoning=${tu.reasoningTokens}` : ""}, calls=${tu.reportedCalls})`,
+        );
+      }
+      if (!report.complete) {
+        console.error(`Incomplete audit run (complete: false, interrupted: ${report.interrupted}): ${report.pendingCount} question(s) pending; partial results never pass.`);
+      }
+      for (const r of report.results) {
+        if (r.status === "FAIL") {
+          console.error(`FAIL ${r.questionId}:`, JSON.stringify(r));
+        } else if (r.status === "TRUNCATED") {
+          console.error(`TRUNCATED ${r.questionId}: ${r.truncation?.reason || "finish_reason=length"}`, JSON.stringify({ modelCalls: r.modelCalls, tokenUsage: r.tokenUsage }));
+        } else if (r.status === "INCOMPLETE") {
+          console.error(`INCOMPLETE ${r.questionId}: ${r.incomplete?.reason || "premature EOF"}`, JSON.stringify({ attempts: r.attempts, streamEdges: r.streamEdges }));
+        } else if (r.status === "INFRA_ERROR") {
+          console.error(`INFRA_ERROR ${r.questionId}:`, JSON.stringify(r.infraError));
+        }
+      }
+      if (!report.allPassed) {
+        const reasons = [];
+        if (report.failedCount > 0) reasons.push(`${report.failedCount} failed`);
+        if (report.truncatedCount > 0) reasons.push(`${report.truncatedCount} truncated`);
+        if (report.incompleteCount > 0) reasons.push(`${report.incompleteCount} incomplete`);
+        if (report.infraErrorCount > 0) reasons.push(`${report.infraErrorCount} infra-error`);
+        if (!report.complete) reasons.push(`complete: false (${report.pendingCount} pending)`);
+        if (report.interrupted) reasons.push("interrupted by signal");
+        console.error(`Exiting with code 1 because: ${reasons.join(", ")}.`);
+        process.exitCode = 1;
+      }
     }
   } catch (err) {
     console.error(`Exiting with code 1 because: ${sanitizeSecretText(err?.message || String(err))}`);

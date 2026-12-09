@@ -64,3 +64,14 @@ During the Phase 7 live run (`gemini-3.5-flash-lite`, `--max-tokens 4096`), `Q4_
 - **Tightened `derivedNumbers`:** Restricted to claims with `>= 2` decimal places (`decimals >= 2`; integers and 1-decimal numbers are rejected unless directly grounded) derived strictly from two operands within the **same single tool call's output** (no cross-tool combinations).
 
 
+## Phase 11: Q6 `layerCount=100` Root Cause, Stricter `derivedNumbers`, and `--repeat` Stability
+
+### 1. Root Cause of `layerCount=100` in Q6 Live Audit (`mounting_bracket_90x45x30`)
+
+- **Presentation layer / state check:** Audited `sites/design-studio/script.js`, `sites/design-studio/site.js`, `sites/print-workshop/script.js`, and `sites/print-workshop/bridge/bridge-actions.js` after the Phase 9–10 UI redesigns. Neither the presentation layer nor `website_get_design_state` / `website_get_workshop_state` leaks a stale `layerCount=100`: calling `selectSample("mounting_bracket_90x45x30", { orientationId: "+Z_UP" })` completely replaces `this.activePart` and computes `layerCount = 150` (`30 mm / 0.2 mm`), and `bridge-actions.js` `readState()` does not expose `layerCount` at all.
+- **Verified cause is stochastic LLM guessing of an optional parameter:** Design Studio's compact `<=135`-char partner request omits optional `layerCount`. When invoking `website_evaluate_printability_quote`, the workshop LLM occasionally populated the optional `layerCount` integer field with a round default (`100`) instead of omitting it.
+- **Fixes applied without touching `runtime/`:**
+  1. All three assistant HOCON files (and Desk Kit `tools/desk-kit/generate_workshop.mjs`) now explicitly instruct agents to pass optional numeric fields (`layerCount`, `supportVolumeCm3`, `minWallThicknessMm`) **only verbatim** from `activePart` or the partner request, never derive or guess them, and **omit** them whenever unsure.
+  2. Strengthened Q4/Q7 instructions across all three sites + Desk Kit: every `found_in_source` DfAM rule bullet MUST include its full verbatim `https://doi.org/...` URL, and workshop quote comparisons MUST cite the exact `DFAM-...` rule ID for every applied rule.
+  3. **Reply-visible operand rule for `derivedNumbers`:** `findDerivedNumber()` now requires BOTH operands `(a, b)` of a `>= 2`-decimal ratio/product to appear in the reply text itself (in addition to coming from the same single tool call output), rejecting coincidental hidden ratios such as `0.22 = 2 / 9`.
+  4. **Stability benchmarking (`--repeat N`):** `scripts/audit_agent_behavior.mjs` supports `--repeat N` (default `1`) with upfront quota estimation (`~30 calls/run`, `500 RPD` free-tier warning), inter-run `--min-interval-ms` pacing, per-question pass rate, and failure-category breakdown.

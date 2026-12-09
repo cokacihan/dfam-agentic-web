@@ -7,15 +7,19 @@ import {
   auditReply,
   buildAuditReport,
   checkToolArgumentsGrounded,
+  classifyQuestionFailures,
   collectGroundedNumbers,
   computeBackoffDelayMs,
   createResilientLlmFetch,
+  estimateRepeatQuota,
   extractNumericClaims,
   findDerivedNumber,
   formatAuditSummary,
+  formatRepeatAuditSummary,
   loadOptionalEnvFile,
   parseRetryAfterMs,
   runAuditSuite,
+  runRepeatedAuditSuite,
 } from "../scripts/audit_agent_behavior.mjs";
 import { exportAuditEvidence } from "../scripts/export_audit_evidence.mjs";
 import { analyzeStlGeometry, SYNTHETIC_STL_SAMPLES } from "../sites/design-studio/js/stl-bounding-box.js";
@@ -777,7 +781,7 @@ test("Phase 7: normalized mustMatch handles hyphen/underscore/case equivalents s
   ];
   const derivedPass = auditReply({
     question: { id: "Q7_derived", prompt: "Compare synthetic quotes.", mustMatch: [] },
-    replyText: "Effective rate is $0.55/cm3 (volume 58.5 cm3), $0.09/mm (height 30 mm), product 18.51.",
+    replyText: "Volume cost $32.18 across 58.5 cm3 gives $0.55/cm3; height cost $2.70 over 30 mm gives $0.09/mm; 1.5 x 12.34 = 18.51.",
     toolResults: q7Tools,
     verifiedRules,
   });
@@ -1166,6 +1170,203 @@ test("Phase 8: INCOMPLETE classifies premature SSE EOF (finishReason=null / miss
     assert.doesNotMatch(expMdRaw, new RegExp(secretKey));
     assert.doesNotMatch(expJsonRaw, /\bAuthorization\b/i);
     assert.match(expMdRaw, /1 TRUNCATED, 0 INCOMPLETE/);
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Phase 11: derivedNumbers rejects coincidental hidden ratios (e.g. 0.22 = 2/9) unless BOTH operands appear in reply text", () => {
+  const toolResults = [{
+    setupCents: 600,
+    quantity: 2,
+    heightRateCents: 9,
+    volumeCostCents: 3218,
+    trueVolumeCm3: 58.5,
+  }];
+
+  // 1. Neither 2 nor 9 appears in reply -> 0.22 (2/9) MUST be rejected as ungrounded
+  const hiddenRatioFail = auditReply({
+    question: { id: "P11_hidden_ratio", prompt: "Quote summary.", mustMatch: [] },
+    replyText: "Total setup is $6.00 with an invented fee rate of $0.22/cm3.",
+    toolResults,
+  });
+  assert.equal(hiddenRatioFail.passed, false);
+  assert.equal(hiddenRatioFail.derivedNumbers.length, 0);
+  assert.ok(hiddenRatioFail.ungroundedNumbers.some((u) => u.value === 0.22));
+
+  // 2. Only ONE operand (9) appears in reply while 2 is absent -> 0.22 MUST still be rejected
+  const oneOperandFail = auditReply({
+    question: { id: "P11_one_operand", prompt: "Quote summary.", mustMatch: [] },
+    replyText: "Height rate 9 cents with invented surcharge 0.22.",
+    toolResults,
+  });
+  assert.equal(oneOperandFail.passed, false);
+  assert.equal(oneOperandFail.derivedNumbers.length, 0);
+  assert.ok(oneOperandFail.ungroundedNumbers.some((u) => u.value === 0.22));
+
+  // 3. BOTH operands (32.18 and 58.5) appear explicitly in reply -> 0.55 (32.18 / 58.5) is accepted as derived
+  const visibleOperandsPass = auditReply({
+    question: { id: "P11_visible_operands", prompt: "Quote summary.", mustMatch: [] },
+    replyText: "Volume cost $32.18 for 58.5 cm3 equals $0.55/cm3.",
+    toolResults,
+  });
+  assert.equal(visibleOperandsPass.passed, true);
+  assert.deepEqual(visibleOperandsPass.ungroundedNumbers, []);
+  assert.deepEqual(
+    visibleOperandsPass.derivedNumbers.map((d) => [d.value, d.op, d.operands]),
+    [[0.55, "ratio", [32.18, 58.5]]],
+  );
+
+  // 4. Stale layerCount=100 on mounting_bracket_90x45x30 (expected 150) is caught by checkToolArgumentsGrounded
+  const lBracket = analyzeStlGeometry(SYNTHETIC_STL_SAMPLES.mounting_bracket_90x45x30.payload, { unit: "mm", orientationId: "+Z_UP" });
+  assert.equal(lBracket.layerCount, 150);
+  assert.equal(lBracket.selectedOrientation.layerCount, 150);
+  const staleLayerErrs = checkToolArgumentsGrounded({
+    toolCalls: [{
+      name: "website_evaluate_printability_quote",
+      arguments: {
+        sizeXmm: 90,
+        sizeYmm: 45,
+        sizeZmm: 30,
+        volumeCm3: 58.5,
+        volumeReliable: true,
+        orientationId: "+Z_UP",
+        layerCount: 100,
+      },
+    }],
+    activePartAnalysis: lBracket,
+  });
+  assert.equal(staleLayerErrs.length, 1);
+  assert.equal(staleLayerErrs[0].argument, "layerCount");
+  assert.equal(staleLayerErrs[0].expected, 150);
+  assert.match(staleLayerErrs[0].message, /ungrounded tool argument/);
+});
+
+test("Phase 11: --repeat stability suite measures per-question pass rate, failure categories, inter-run pacing, and 500 RPD quota warnings", async () => {
+  const q3 = estimateRepeatQuota({ repeat: 3, totalQuestions: 8 });
+  assert.equal(q3.estimatedCallsPerRun, 30);
+  assert.equal(q3.estimatedTotalCalls, 90);
+  assert.equal(q3.dailyQuotaLimit, 500);
+  assert.equal(q3.quotaExceededWarning, false);
+
+  const q18 = estimateRepeatQuota({ repeat: 18, totalQuestions: 8 });
+  assert.equal(q18.estimatedTotalCalls, 540);
+  assert.equal(q18.quotaExceededWarning, true);
+
+  assert.deepEqual(
+    classifyQuestionFailures({
+      status: "FAIL",
+      ungroundedNumbers: [{ raw: "0.22", value: 0.22 }],
+      ungroundedToolArguments: [{ argument: "layerCount" }],
+      citationErrors: ["Missing https://doi.org/..."],
+      missingPatterns: ["DFAM-FFF-WALL-MIN"],
+    }),
+    ["ungrounded_number", "ungrounded_tool_argument", "missing_citation", "missing_pattern"],
+  );
+
+  const tmpDir = await mkdtemp(path.join(ROOT, "tests", ".tmp-audit-phase11-"));
+  const fullQDoc = JSON.parse(await readFile(path.join(ROOT, "tests/audit/questions.json"), "utf8"));
+  const twoQPath = path.join(tmpDir, "two-questions.json");
+  await writeFile(
+    twoQPath,
+    JSON.stringify({ schemaVersion: 1, questions: fullQDoc.questions.slice(0, 2) }, null, 2),
+    "utf8",
+  );
+  const outFile = path.join(tmpDir, "repeat-report.json");
+  const secretKey = "sk-phase11-repeat-secret-never-log";
+  const routerUrl = "https://mock-phase11-router.example.test/v1";
+
+  const sleepCalls = [];
+  const progressEvents = [];
+  let q2RunCounter = 0;
+
+  try {
+    const repeatReport = await runRepeatedAuditSuite({
+      repeat: 3,
+      mode: "live",
+      routerUrl,
+      modelName: "gemini-3.5-flash-lite",
+      questionsPath: twoQPath,
+      outFile,
+      apiKey: secretKey,
+      minIntervalMs: 5000,
+      maxAttempts: 2,
+      sleepImpl: async (ms) => { sleepCalls.push(ms); },
+      onProgress: (ev) => progressEvents.push(ev),
+      fetchImpl: async (_url, init) => {
+        const parsed = JSON.parse(init.body);
+        const userMsg = parsed.messages.find((m) => m.role === "user")?.content || "";
+        const toolMsgs = parsed.messages.filter((m) => m.role === "tool");
+
+        if (userMsg.includes("0.2 mm synthetic step")) {
+          if (toolMsgs.length === 0) {
+            return makeSseResponse(parsed.model, {
+              toolCalls: [{ id: "p11_q1", name: "website_get_design_state", arguments: {} }],
+              finishReason: "tool_calls",
+              usage: { prompt_tokens: 200, completion_tokens: 20, total_tokens: 220 },
+            });
+          }
+          const a = JSON.parse(toolMsgs[0].content).result.activePart.analysis;
+          return makeSseResponse(parsed.model, {
+            content: `Bounds ${a.sizeMm.x} x ${a.sizeMm.y} x ${a.sizeMm.z} mm; watertight=${a.watertightness.isWatertight}; volume=${a.volume.volumeCm3} cm3; wall=${a.wallThickness.minWallThicknessMm} mm; layers=${a.layerCount} at ${a.nominalSliceStepMm} mm.`,
+            finishReason: "stop",
+            usage: { prompt_tokens: 300, completion_tokens: 40, total_tokens: 340 },
+          });
+        }
+
+        // Q2: fail run 2 with fabricated number 777, pass runs 1 & 3
+        if (toolMsgs.length === 0) {
+          q2RunCounter += 1;
+          return makeSseResponse(parsed.model, {
+            toolCalls: [{ id: `p11_q2_${q2RunCounter}`, name: "website_select_sample_stl", arguments: { sampleId: "mounting_bracket_90x45x30" } }],
+            finishReason: "tool_calls",
+            usage: { prompt_tokens: 200, completion_tokens: 20, total_tokens: 220 },
+          });
+        }
+        const a = JSON.parse(toolMsgs[0].content).result.activePart.analysis;
+        const pz = a.orientations.find((o) => o.id === "+Z_UP");
+        const mz = a.orientations.find((o) => o.id === "-Z_UP");
+        const badExtra = q2RunCounter === 2 ? " plus invented 777 mm2" : "";
+        return makeSseResponse(parsed.model, {
+          content: `+Z_UP overhang=${pz.overhangAreaMm2} mm2, support=${pz.supportVolumeCm3} cm3; -Z_UP overhang=${mz.overhangAreaMm2} mm2, support=${mz.supportVolumeCm3} cm3${badExtra}.`,
+          finishReason: "stop",
+          usage: { prompt_tokens: 300, completion_tokens: 40, total_tokens: 340 },
+        });
+      },
+    });
+
+    assert.equal(repeatReport.kind, "repeat_stability_audit");
+    assert.equal(repeatReport.repeat, 3);
+    assert.equal(repeatReport.completedRuns, 3);
+    assert.equal(repeatReport.complete, true);
+    assert.equal(repeatReport.fullPassRuns, 2);
+    assert.equal(repeatReport.allRunsPassed, false);
+    assert.equal(repeatReport.allPassed, false);
+    assert.equal(repeatReport.totalQuestionPasses, 5);
+    assert.equal(repeatReport.totalQuestionSlots, 6);
+
+    // Quota plan emitted first, and inter-run pacing respected
+    assert.equal(progressEvents[0].type, "quota_plan");
+    assert.ok(sleepCalls.filter((ms) => ms === 5000).length >= 2, "Expected >= 2 inter-run 5000ms waits across 3 runs");
+
+    const q1Stab = repeatReport.perQuestionStability.find((q) => q.questionId === "Q1_active_analysis");
+    const q2Stab = repeatReport.perQuestionStability.find((q) => q.questionId === "Q2_lbracket_orientations");
+    assert.equal(q1Stab.passCount, 3);
+    assert.equal(q1Stab.passRate, 1);
+    assert.deepEqual(q1Stab.failureCategoryCounts, {});
+    assert.equal(q2Stab.passCount, 2);
+    assert.equal(q2Stab.passRatePercent, "66.7%");
+    assert.equal(q2Stab.statusCounts.FAIL, 1);
+    assert.deepEqual(q2Stab.failureCategoryCounts, { ungrounded_number: 1 });
+
+    const summary = formatRepeatAuditSummary(repeatReport);
+    assert.match(summary, /Stability Audit \(live, repeat=3\): 2\/3 full-pass runs, 5\/6 question passes/);
+    assert.match(summary, /Q2_lbracket_orientations: 2\/3 pass \(66\.7%\)/);
+    assert.match(summary, /ungrounded_number=1/);
+
+    const savedRaw = await readFile(outFile, "utf8");
+    assert.doesNotMatch(savedRaw, new RegExp(secretKey));
+    assert.doesNotMatch(savedRaw, /\bAuthorization\b/i);
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
   }
