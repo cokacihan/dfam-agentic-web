@@ -1,0 +1,13 @@
+# Enforce consistent LF line endings across repository text, JSON, JS, HOCON, HTML, CSS, Markdown, and headers.
+*.json text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.hocon text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+_headers text eol=lf
+
+# Preserve exact byte parity (-text) for copied official runtime/ and pinned three.js bundle on Windows (core.autocrlf=true).
+sites/*/runtime/** -text
+sites/design-studio/lib/three-0.170.0/** -text
