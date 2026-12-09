@@ -23,9 +23,24 @@ async function loadJsonRelative(relativePath) {
 
 const CONFIG = await loadJsonRelative("../workshop-config.json");
 const RULES_DOC = await loadJsonRelative("../data/dfam-design-rules.json");
+const STATUS_LABELS = RULES_DOC.statusLabels || {
+  found_in_source: "Found in source",
+  not_retrieved: "Not retrieved",
+};
+const EVIDENCE_LABELS = RULES_DOC.evidenceTypeLabels || {
+  primary_experiment: "Primary experiment",
+  secondary_compilation: "Secondary compilation",
+  design_choice: "Design choice",
+};
+const SCOPE_LABELS = RULES_DOC.scopeLabels || {
+  general_process_guideline: "General process guideline",
+  study_specific_benchmark: "Study-specific benchmark",
+  single_study_observation: "Single-study observation",
+  not_retrieved: "Not retrieved",
+};
 
 const RULES_BY_ID = new Map(
-  (RULES_DOC.rules || []).map((rule) => [rule.id, Object.freeze({ ...rule })]),
+  (RULES_DOC.rules || []).map((rule) => [rule.id, Object.freeze(structuredClone(rule))]),
 );
 
 const MATERIALS_MAP = {};
@@ -115,7 +130,12 @@ export class WorkshopRules {
     const list = includeAll
       ? RULES_DOC.rules
       : WorkshopRules.REFERENCED_RULE_IDS.map((id) => RULES_BY_ID.get(id)).filter(Boolean);
-    return list.map((rule) => ({ ...rule }));
+    return list.map((rule) => ({
+      ...structuredClone(rule),
+      sourceMatchLabel: STATUS_LABELS[rule.sourceMatchStatus] || "Not retrieved",
+      evidenceTypeLabel: rule.evidenceType ? (EVIDENCE_LABELS[rule.evidenceType] || rule.evidenceType) : "Not retrieved",
+      scopeLabel: rule.scope ? (SCOPE_LABELS[rule.scope] || rule.scope) : "Not retrieved",
+    }));
   }
 
   /**
@@ -126,7 +146,13 @@ export class WorkshopRules {
    */
   static getDesignRule(ruleId) {
     const rule = RULES_BY_ID.get(ruleId);
-    return rule ? { ...rule } : null;
+    if (!rule) return null;
+    return {
+      ...structuredClone(rule),
+      sourceMatchLabel: STATUS_LABELS[rule.sourceMatchStatus] || "Not retrieved",
+      evidenceTypeLabel: rule.evidenceType ? (EVIDENCE_LABELS[rule.evidenceType] || rule.evidenceType) : "Not retrieved",
+      scopeLabel: rule.scope ? (SCOPE_LABELS[rule.scope] || rule.scope) : "Not retrieved",
+    };
   }
 
   /**
@@ -137,29 +163,45 @@ export class WorkshopRules {
    */
   static checkWallThicknessRule(minWallThicknessMm) {
     const rule = RULES_BY_ID.get(WorkshopRules.MIN_WALL_RULE_ID);
-    if (!rule || rule.verificationStatus !== "verified" || typeof rule.value !== "number") {
+    if (!rule || rule.sourceMatchStatus !== "found_in_source" || typeof rule.value !== "number") {
       return {
         ruleId: WorkshopRules.MIN_WALL_RULE_ID,
-        verificationStatus: "unverified",
+        sourceMatchStatus: "not_retrieved",
+        sourceMatchLabel: STATUS_LABELS.not_retrieved,
+        evidenceType: null,
+        scope: "not_retrieved",
         checked: false,
         passed: null,
         doiOrUrl: rule?.doiOrUrl || null,
-        note: "Configured wall-thickness rule is unverified; no numeric cutoff enforced.",
+        note: "Configured wall-thickness rule source was not retrieved; no numeric cutoff enforced.",
       };
     }
+    const sourceMatchLabel = STATUS_LABELS[rule.sourceMatchStatus] || "Found in source";
+    const evidenceTypeLabel = EVIDENCE_LABELS[rule.evidenceType] || rule.evidenceType;
+    const scopeLabel = SCOPE_LABELS[rule.scope] || rule.scope;
+    const metaSuffix = `status: ${sourceMatchLabel}; evidence: ${evidenceTypeLabel}; scope: ${scopeLabel}; ${rule.doiOrUrl}`;
     if (minWallThicknessMm === undefined || minWallThicknessMm === null) {
       return {
         ruleId: rule.id,
         feature: rule.feature,
         processFamily: rule.processFamily,
+        process: rule.process,
+        material: rule.material,
         operator: rule.operator,
         thresholdValue: rule.value,
         unit: rule.unit,
+        evidenceType: rule.evidenceType,
+        evidenceTypeLabel,
+        scope: rule.scope,
+        scopeLabel,
+        condition: rule.condition,
         doiOrUrl: rule.doiOrUrl,
-        verificationStatus: rule.verificationStatus,
+        sourceMatchStatus: rule.sourceMatchStatus,
+        sourceMatchLabel,
+        sources: structuredClone(rule.sources || []),
         checked: false,
         passed: null,
-        note: `Optional minWallThicknessMm not supplied; rule threshold is ${rule.operator} ${rule.value} ${rule.unit} (${rule.doiOrUrl}).`,
+        note: `Optional minWallThicknessMm not supplied; rule threshold is ${rule.operator} ${rule.value} ${rule.unit} (${metaSuffix}).`,
       };
     }
     const passed = rule.operator === ">"
@@ -169,17 +211,26 @@ export class WorkshopRules {
       ruleId: rule.id,
       feature: rule.feature,
       processFamily: rule.processFamily,
+      process: rule.process,
+      material: rule.material,
       measuredValue: WorkshopRules.round3(minWallThicknessMm),
       operator: rule.operator,
       thresholdValue: rule.value,
       unit: rule.unit,
+      evidenceType: rule.evidenceType,
+      evidenceTypeLabel,
+      scope: rule.scope,
+      scopeLabel,
+      condition: rule.condition,
       doiOrUrl: rule.doiOrUrl,
-      verificationStatus: rule.verificationStatus,
+      sourceMatchStatus: rule.sourceMatchStatus,
+      sourceMatchLabel,
+      sources: structuredClone(rule.sources || []),
       checked: true,
       passed,
       note: passed
-        ? `Measured minimum wall thickness (${WorkshopRules.round3(minWallThicknessMm)} mm) meets ${rule.id} (${rule.operator} ${rule.value} ${rule.unit}; ${rule.doiOrUrl}).`
-        : `Measured minimum wall thickness (${WorkshopRules.round3(minWallThicknessMm)} mm) is below ${rule.id} (${rule.operator} ${rule.value} ${rule.unit}; ${rule.doiOrUrl}).`,
+        ? `Measured minimum wall thickness (${WorkshopRules.round3(minWallThicknessMm)} mm) meets ${rule.id} (${rule.operator} ${rule.value} ${rule.unit}; ${metaSuffix}).`
+        : `Measured minimum wall thickness (${WorkshopRules.round3(minWallThicknessMm)} mm) is below ${rule.id} (${rule.operator} ${rule.value} ${rule.unit}; ${metaSuffix}).`,
     };
   }
 
@@ -475,8 +526,13 @@ export class WorkshopRules {
             operator: overhangRule.operator,
             thresholdValue: overhangRule.value,
             unit: overhangRule.unit,
+            evidenceType: overhangRule.evidenceType,
+            scope: overhangRule.scope,
+            material: overhangRule.material,
+            condition: overhangRule.condition,
             doiOrUrl: overhangRule.doiOrUrl,
-            verificationStatus: overhangRule.verificationStatus,
+            sourceMatchStatus: overhangRule.sourceMatchStatus,
+            sourceMatchLabel: overhangRule.sourceMatchLabel,
           }
           : null,
       },

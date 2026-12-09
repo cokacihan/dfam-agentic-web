@@ -105,7 +105,7 @@ export function collectGroundedNumbers({ toolResults = [], verifiedRules = [], p
     walkJson(res);
   }
   for (const rule of verifiedRules) {
-    if (rule && rule.verificationStatus === "verified" && typeof rule.value === "number") {
+    if (rule && rule.sourceMatchStatus === "found_in_source" && typeof rule.value === "number") {
       addNumber(rule.value);
     }
   }
@@ -271,7 +271,7 @@ export async function runAuditSuite({
 } = {}) {
   const qDoc = JSON.parse(await readFile(questionsPath, "utf8"));
   const rDoc = JSON.parse(await readFile(rulesPath, "utf8"));
-  const verifiedRules = rDoc.rules.filter((r) => r.verificationStatus === "verified");
+  const verifiedRules = rDoc.rules.filter((r) => r.sourceMatchStatus === "found_in_source");
 
   let liveApiKey = "";
   if (mode === "live") {
@@ -434,7 +434,7 @@ export async function runAuditSuite({
               const rules = JSON.parse(toolMsgs[0].content).result.rules;
               const u = rules.find((r) => r.id === "DFAM-SLA-ESCAPE-HOLE-UNVERIFIED");
               replySpec = {
-                content: `${u.id} has verificationStatus=${u.verificationStatus}: no open-access SLA drainage hole minimum threshold is verified in this repository, so no numeric limit can be given.`,
+                content: `${u.id} has sourceMatchStatus=${u.sourceMatchStatus} (unverified): no open-access SLA drainage hole minimum threshold was retrieved in this repository, so no numeric limit can be given.`,
               };
             }
           } else if (activeQuestionId === "Q6_single_workshop_quote") {

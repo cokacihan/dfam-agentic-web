@@ -8,7 +8,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 
 test("Stage 5: Numeric extraction & grounding checker catches fabricated numbers, unverified guesses, and missing DOI citations", async () => {
   const rulesDoc = JSON.parse(await readFile(path.join(ROOT, "data/dfam-design-rules.json"), "utf8"));
-  const verifiedRules = rulesDoc.rules.filter((r) => r.verificationStatus === "verified");
+  const verifiedRules = rulesDoc.rules.filter((r) => r.sourceMatchStatus === "found_in_source");
 
   // 1. Clean grounded reply passes
   const goodAudit = auditReply({

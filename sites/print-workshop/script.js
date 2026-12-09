@@ -222,11 +222,11 @@ class WorkshopPage {
       const tdProc = document.createElement("td");
       tdProc.textContent = rule.processFamily;
       const tdThresh = document.createElement("td");
-      tdThresh.textContent = rule.verificationStatus === "verified" && rule.value !== null
+      tdThresh.textContent = rule.sourceMatchStatus === "found_in_source" && rule.value !== null
         ? `${rule.operator} ${rule.value} ${rule.unit}`
-        : "Unverified (no number)";
+        : "Not retrieved (no number)";
       const tdStatus = document.createElement("td");
-      tdStatus.textContent = rule.verificationStatus === "verified" ? "Verified" : "Unverified";
+      tdStatus.textContent = rule.sourceMatchStatus === "found_in_source" ? "Found in source" : "Not retrieved";
       const tdSource = document.createElement("td");
       if (rule.doiOrUrl) {
         const a = document.createElement("a");
