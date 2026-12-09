@@ -145,9 +145,9 @@ node scripts/audit_agent_behavior.mjs --mode stub
 ## Production HTTPS Deployment Workflow
 
 1. Provision three **separate** HTTPS static origins (e.g., three Cloudflare Pages / Netlify projects respecting `_headers` CORS + `sandbox-worker.js` CSP without `X-Frame-Options` blocking `/bridge/`). Note that two paths under one `github.io` host are **not** separate origins — see [DESK_KIT.md](docs/DESK_KIT.md).
-2. Copy `config/deployment.production.example.json` to an untracked `deployment.production.json`, replace all three `REPLACE_WITH_HTTPS_...` values with your live HTTPS origins, and run `scripts/build_deploy.mjs` (which builds clean upload-ready `dist/<site>/` folders without altering tracked `sites/` or packaging `tests/` / `vendor/` / `*.hocon`):
+2. `config/deployment.production.json` already stores the configured Cloudflare Pages HTTPS origins (`https://dfam-design-studio.pages.dev`, `https://dfam-print-workshop.pages.dev`, `https://dfam-precision-workshop.pages.dev`) and is used by default when running `node scripts/build_deploy.mjs` (or copy `config/deployment.production.example.json` to supply custom domains via `--config`). `scripts/build_deploy.mjs` builds clean upload-ready `dist/<site>/` folders without altering tracked `sites/` or packaging `tests/` / `vendor/` / `*.hocon`:
    ```powershell
-   node scripts/build_deploy.mjs --config deployment.production.json --out dist
+   node scripts/build_deploy.mjs --config config/deployment.production.json --out dist
    ```
-   *(If you prefer updating `sites/` directly, run `node scripts/configure_deployment.mjs --config deployment.production.json` instead.)*
+   *(If you prefer updating `sites/` directly, run `node scripts/configure_deployment.mjs --config config/deployment.production.json` instead.)*
 3. Deploy `dist/design-studio`, `dist/print-workshop`, and `dist/precision-workshop` to their three HTTPS origins, verify cross-origin readiness with `check_partner.mjs` against both HTTPS workshops, and test a real BYOK comparison flow in the browser.

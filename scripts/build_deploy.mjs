@@ -9,7 +9,7 @@
  * Never modifies tracked sites/.
  *
  * Usage:
- *   node scripts/build_deploy.mjs --config <deployment.json> [--out dist]
+ *   node scripts/build_deploy.mjs [--config config/deployment.production.json] [--out dist]
  */
 
 import { cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
@@ -17,6 +17,7 @@ import path from "node:path";
 import { applyDeploymentConfig, validateDeploymentConfig } from "./configure_deployment.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const DEFAULT_PROD_CONFIG = path.join(REPO_ROOT, "config/deployment.production.json");
 const SITE_NAMES = ["design-studio", "print-workshop", "precision-workshop"];
 const EXCLUDED_BASENAMES = new Set([
   "tests",
@@ -43,7 +44,10 @@ function shouldCopyEntry(srcPath) {
  * Copy all three sites into outDir/<site>/, apply validated deployment origins,
  * run build_network --check, strip *.hocon sources, and verify _headers & zero loopback leaks.
  */
-export async function buildDeployDist({ configPath, outDir = path.join(REPO_ROOT, "dist") } = {}) {
+export async function buildDeployDist({
+  configPath = DEFAULT_PROD_CONFIG,
+  outDir = path.join(REPO_ROOT, "dist"),
+} = {}) {
   if (!configPath) {
     throw new Error("buildDeployDist requires configPath.");
   }
@@ -117,6 +121,7 @@ export async function buildDeployDist({ configPath, outDir = path.join(REPO_ROOT
     outDir: absOut,
     environment: applied.environment,
     origins: applied.origins,
+    checks: applied.checks,
     sites: SITE_NAMES,
   };
 }
@@ -138,7 +143,7 @@ async function listFilesRecursive(dir, prefix = "") {
 
 const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 if (isCli) {
-  let configPath = null;
+  let configPath = DEFAULT_PROD_CONFIG;
   let outDir = path.join(REPO_ROOT, "dist");
   for (let i = 2; i < process.argv.length; i += 1) {
     const a = process.argv[i];
@@ -147,10 +152,15 @@ if (isCli) {
     else throw new Error(`Unknown flag: ${a}`);
   }
   if (!configPath) {
-    throw new Error("Usage: node scripts/build_deploy.mjs --config <deployment.json> [--out dist]");
+    throw new Error("Usage: node scripts/build_deploy.mjs [--config config/deployment.production.json] [--out dist]");
   }
   const summary = await buildDeployDist({ configPath, outDir });
   console.log(
     `Built deploy bundle (${summary.environment}) at ${path.relative(REPO_ROOT, summary.outDir) || summary.outDir}: ${summary.sites.join(", ")}`,
   );
+  for (const check of summary.checks || []) {
+    const lines = check.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const okLine = lines.find((l) => /^OK:/i.test(l)) || lines[0] || "OK";
+    console.log(`build_network.mjs --check [${check.site}]: ${okLine}`);
+  }
 }

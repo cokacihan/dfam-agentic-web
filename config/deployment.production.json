@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "environment": "production",
+  "designStudioUrl": "https://dfam-design-studio.pages.dev",
+  "printWorkshopUrl": "https://dfam-print-workshop.pages.dev",
+  "precisionWorkshopUrl": "https://dfam-precision-workshop.pages.dev"
+}

@@ -190,6 +190,7 @@ export async function applyDeploymentConfig({ configPath, sitesDir = path.join(R
     [path.join(studioDir, "design_studio_assistant.hocon"), studioManifestPath],
   ];
 
+  const checks = [];
   for (const [hocon, manifest] of targets) {
     const bRes = spawnSync(process.execPath, [BUILD_SCRIPT, hocon, "--manifest", manifest], {
       cwd: REPO_ROOT,
@@ -208,12 +209,21 @@ export async function applyDeploymentConfig({ configPath, sitesDir = path.join(R
     if (cRes.status !== 0) {
       throw new Error(`build_network.mjs --check failed for ${hocon}:\n${cRes.stdout}\n${cRes.stderr}`);
     }
+    if (/WARNING:/i.test(cRes.stdout + cRes.stderr)) {
+      throw new Error(`build_network.mjs --check warning for ${hocon}:\n${cRes.stdout}\n${cRes.stderr}`);
+    }
+    checks.push({
+      site: path.basename(path.dirname(hocon)),
+      status: cRes.status,
+      stdout: cRes.stdout.trim(),
+    });
   }
 
   return {
     environment: validated.environment,
     dryRun: false,
     updatedFiles: plannedWrites.map((w) => path.relative(REPO_ROOT, w.filePath)),
+    checks,
     origins: {
       designStudio: studio.origin,
       printWorkshop: printWs.origin,
