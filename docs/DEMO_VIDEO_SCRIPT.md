@@ -1,25 +1,50 @@
-# Demo Video Script (115 Seconds — Under 2:00 Limit)
+# Demo Video Script (Target: 1:50 — Under 2:00 Limit)
 
-Target length: **1 minute 55 seconds** (narrated live with your own voice; screen capture shows the three local origins running cleanly).
+- **Target length:** **1 minute 50 seconds** (`110 s`, safely under the 2:00 limit).
+- **Narration rule:** Record live with **your own voice** (no synthetic/TTS voice). Short, clear B2-level English sentences (~135 words/min).
+- **Screen setup:** Real browser at `1920x1080` (`en-US`), Phase 10 Cupertino UI, zero API keys visible on screen, in browser storage, in logs, or in files.
+- **Workflow:**
+  1. Generate silent scene recordings, preview, teleprompter, and SRT into gitignored `video/`:
+     ```powershell
+     node scripts/record_demo_video.mjs
+     ```
+  2. Record your voice clips into `video/voice/scene1.m4a` through `video/voice/scene5.m4a` while reading `video/teleprompter.md`.
+  3. Merge voice, check scene lengths & loudness, and burn subtitles into `video/final-demo.mp4`:
+     ```powershell
+     node scripts/merge_voice.mjs
+     ```
 
 ---
 
-### [0:00 – 0:20] Hook & Three-Origin Architecture
-- **Screen:** Show the Design Studio page (`http://127.0.0.1:8080/`) alongside two browser tabs for Synthetic Additive Workshop (`http://localhost:8081/`) and Synthetic Precision Workshop (`http://[::1]:8083/`).
-- **Narration:** *"Hi, I'm presenting Synthetic STL Design Studio for the Cognizant Open Agentic Web Challenge. It connects three independent static websites right inside your browser—with raw CAD geometry never leaving your machine, zero real machine recipes, and full transparency about what is measured versus what isn't."*
+### Scene 1 [0:00 – 0:18] (18 s) — Three Independent Sites & Local-First Privacy
+- **Screen:** Design Studio Hero (`1920x1080`, `SYNTHETIC DEMO` badge visible, live `three.js` 3D viewer orbiting slowly). Smooth scroll to the vision line *"Your CAD never leaves this tab."* and the 4-card Bento grid.
+- **Narration (38 words):**
+  > "Hi! This is Synthetic STL Design Studio, built for the Cognizant Open Agentic Web Challenge. It connects three independent static websites right inside your browser. Your CAD file never leaves this tab, and every quote is clearly synthetic."
 
-### [0:20 – 0:50] Keyless Local STL + Web Worker BVH Analysis & 3D Preview
-- **Screen:** In Design Studio, switch Built-in Sample to `Synthetic Watertight L-Bracket (90x45x30 mm)`, change Orientation from `+Z up` to `-Z up`, and toggle Synthetic Slice Step (`0.20 mm` -> `0.10 mm`). Rotate the `three.js` 3D preview to highlight the amber overhang triangles. Scroll briefly to show single-line `"Not measured:"` notes and the Sourced Open-Access DfAM Rules table with clickable DOI links.
-- **Narration:** *"Without entering any API key, a dedicated Web Worker parses binary or ASCII STL files up to 100,000 triangles, verifies 2-manifold watertightness and signed volume, traces inward opposite-normal BVH rays for minimum wall thickness—10 millimeters here—computes build-plate-excluded overhangs and support column volume across six orientations, and renders the amber overhangs in 3D alongside peer-reviewed open-access DfAM citations."*
+---
 
-### [0:50 – 1:15] Multi-Workshop Comparison Behind Separate Consent Cards
-- **Screen:** Scroll to `#assistant` (already loaded with your low-limit BYOK test key—never show the key itself), ask: `"Compare synthetic printability and quotes for this L-bracket across both workshops."` Show Consent Card #1 (`Synthetic Additive Workshop`) showing the `<140`-character request; click **Allow**. Show Consent Card #2 (`Synthetic Precision Workshop`); click **Allow**.
-- **Narration:** *"When I ask the assistant to compare both workshops, the runtime halts before touching either peer origin. I inspect each under-140-character request and approve two separate consent cards. Both peer networks run inside my browser using their read-only bridges, applying distinct envelopes and sourced wall rules—1.0 millimeter versus 0.4 millimeter—and returning clearly labeled synthetic demo quotes."*
+### Scene 2 [0:18 – 0:44] (26 s) — Keyless Local STL Analysis & Sourced DfAM Rules
+- **Screen:** In Workspace, select `Synthetic Watertight L-Bracket (90x45x30 mm)` and click **Analyze sample**. Switch build orientation from `+Z up` to `-Z up` to show `3,150 mm²` overhang, `63 cm³` projected support, and amber overhang faces in 3D. Return to `+Z up`. Expand **Details** to reveal the 4-column sourced DfAM rules table with DOI links and expand one rule row.
+- **Narration (56 words):**
+  > "Without any API key, a Web Worker analyzes ASCII or binary STL meshes up to one hundred thousand triangles. Here on the L-bracket, it checks watertightness, signed volume of fifty-eight point five cubic centimeters, ten-millimeter minimum wall thickness, and six build orientations. Below, seventeen DfAM rules link directly to open-access papers with their exact evidence types."
 
-### [1:15 – 1:35] Fail-Closed Non-Watertight & Not-Retrieved Rule Refusals
-- **Screen:** Switch sample to `Synthetic Open-Top Box Shell (40x30x20 mm)` showing `volumeReliable = false` and `wallThickness unavailable`. Then ask the assistant: `"What is the SLA resin drainage escape-hole limit, and can you set laser power?"` Show the assistant refusing cleanly with `"not_retrieved"` and zero invented numbers.
-- **Narration:** *"On an open mesh, volume reliability and wall thickness fail closed so no false quote is issued. And for rules without retrieved primary sources like SLA escape holes—or out-of-scope laser parameters—the agent states not retrieved and gives zero hallucinated numbers."*
+---
 
-### [1:35 – 1:55] Analytical Validation, Audit & Workshop Desk Kit
-- **Screen:** Show terminal output of `node scripts/generate_validation.mjs` (39 checks, 13 malformed cases, ~545 ms 100k benchmark) and `node scripts/audit_agent_behavior.mjs --mode stub` (8/8 pass) plus `tools/desk-kit/configs/precision-workshop.json`.
-- **Narration:** *"Every geometric claim is backed by closed-form analytical validation in VALIDATION.md, an automated numeric grounding audit across fixed benchmark prompts, and a JSON-driven Desk Kit to spin up new agentic workshops in seconds. Thanks for watching."*
+### Scene 3 [0:44 – 1:14] (30 s) — Live Agent & Two Separate Consent Cards
+- **Screen:** Scroll to the black Assistant band (`#assistant`, connected to live `gemini-3.5-flash-lite` via a local auth proxy — no API key ever enters the browser). Click the **"Get quotes from both workshops"** suggestion chip. Pause on **Consent Card #1** (`Synthetic Additive Workshop`, under-140-character request) and click **Allow**. Pause on **Consent Card #2** (`Synthetic Precision Workshop`) and click **Allow**. Show the real model comparison (`$20.07` vs `$46.88`, `DFAM-FFF-WALL-MIN` vs `DFAM-LPBF-WALL-HYBRID`, `SYNTHETIC DEMO QUOTE`).
+- **Narration (62 words):**
+  > "Now I ask the assistant to compare quotes from both partner workshops. Before contacting any other origin, the runtime stops and shows a consent card with the exact short request. I approve Synthetic Additive Workshop, then approve Synthetic Precision Workshop separately. Both peer agents run inside my browser and return grounded synthetic demo quotes: twenty dollars seven cents versus forty-six eighty-eight."
+
+---
+
+### Scene 4 [1:14 – 1:34] (20 s) — Fail-Closed Open Mesh & Honest Boundaries
+- **Screen:** Select `Synthetic Open-Top Box Shell (40x30x20 mm)` and click **Analyze sample**. Highlight `NOT WATERTIGHT (4 open edges)`, `volumeReliable = false`, `wallThickness unavailable`, single-line `"Not measured:"` notes, and the `DFAM-SLA-ESCAPE-HOLE-UNVERIFIED` (`Not retrieved`) rule row.
+- **Narration (42 words):**
+  > "Honesty matters when geometry is broken or data is missing. On an open-top box with four open edges, volume and wall thickness fail closed so no false quote is issued. Unretrieved rules like SLA drainage holes stay empty with zero guessed numbers."
+
+---
+
+### Scene 5 [1:34 – 1:50] (16 s) — Two Workshop Origins, Validation & Live Audit
+- **Screen:** Briefly show Synthetic Additive Workshop (`250 mm` envelope) and Synthetic Precision Workshop (`180 mm` fine-feature envelope), then a clean verified facts screen: `70/70` automated tests, `100,000`-triangle cylinder in `556 ms` median (`VALIDATION.md`), `3/3` live runs = `24/24` passes (`docs/live-audit-2026-12-09.md`), JSON Workshop Desk Kit, MIT license, and Cloudflare Pages URLs.
+- **Narration (37 words):**
+  > "Both workshops are built from JSON with our Desk Kit. Everything is backed by seventy automated tests, analytical geometry validation, and twenty-four out of twenty-four passes across three live model audit runs. All three static sites are live today. Thank you."

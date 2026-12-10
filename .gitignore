@@ -21,3 +21,6 @@ OZET*.md
 
 # Pinned upstream reference and skill bundle
 /vendor/
+
+# Local demo video recordings and voiceover tracks (never committed)
+/video/
