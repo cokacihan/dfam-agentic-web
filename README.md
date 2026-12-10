@@ -132,6 +132,7 @@ If you want to inspect the live browser chat loop, tool calls, and cross-origin 
 |---|---|
 | Design Studio (Web Worker BVH + `three.js` `-Z_UP` overhang preview) | ![Design Studio](docs/images/design-studio.png) |
 | Design Studio Consent Card (`<140`-char request, pre-contact gate) | ![Design Studio Consent Card](docs/images/design-studio-consent-card.png) |
+| Design Studio dual synthetic quote (live model, recorded demo run) | ![Dual Quote](docs/images/design-studio-dual-quote.png) |
 | Synthetic Additive Workshop (`250 mm` envelope + sourced DfAM rules) | ![Print Workshop](docs/images/print-workshop.png) |
 | Synthetic Precision Workshop (`180 mm` envelope + `DFAM-LPBF-WALL-HYBRID`) | ![Precision Workshop](docs/images/precision-workshop.png) |
 

@@ -52,7 +52,7 @@ Inspection of the unmodified upstream [`sites/design-studio/runtime/llm.js`](../
 
 During the Phase 7 live run (`gemini-3.5-flash-lite`, `--max-tokens 4096`), `Q4_sourced_rules` still cut off mid-bullet at 1067 characters (`LPBF-BORE` heading incomplete), while the second model call reported `finishReason: null`:
 
-- **Verified cause is provider-side premature SSE stream EOF, not `max_tokens` or `runtime/llm.js`:**
+- **Observed: the SSE stream ended early on the provider side; `max_tokens` was not the limit. Why the stream ends is not established:**
   Even with an explicit 4096-token budget, `LlmClient._readSse()` received end-of-stream (`done: true`) before any chunk carried `finish_reason` or a `data: [DONE]` terminator. Unmodified [`sites/design-studio/runtime/llm.js`](../sites/design-studio/runtime/llm.js) simply stops its `for (;;)` loop on `done: true` and returns the partial buffered text with `finishReason: null`.
 - **Mitigation without modifying `runtime/`:**
   1. **Stream-edge instrumentation (`createResilientLlmFetch`):** Wraps `resp.body` in a pass-through `ReadableStream` that logs ONLY edge telemetry (`sawDone`, `lastChunkKind`, `lastFinishReason`, `totalBytes`, `chunkCount`, `sseEventCount`, `closeReason`, `streamError`) — never storing body text, API keys, or headers.
