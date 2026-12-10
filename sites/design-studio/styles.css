@@ -1075,6 +1075,36 @@ textarea {
 #agent-app .ns-msg.bot {
   background: var(--color-dark-surface-2);
   color: var(--color-dark-ink);
+  max-width: 96%;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.band-dark code,
+#agent-app .ns-msg.bot code {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--color-dark-ink);
+}
+
+#agent-app .ns-msg.bot table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  table-layout: auto;
+}
+
+#agent-app .ns-msg.bot th,
+#agent-app .ns-msg.bot td {
+  padding: 6px 8px;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+#agent-app .ns-msg.bot th:first-child,
+#agent-app .ns-msg.bot td:first-child {
+  min-width: 104px;
+  white-space: nowrap;
 }
 
 #agent-app .ns-inputbar {

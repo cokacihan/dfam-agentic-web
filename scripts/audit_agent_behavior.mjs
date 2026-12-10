@@ -747,9 +747,84 @@ export function findDerivedNumber(claim, toolResultBuckets, replyNumericValues =
 }
 
 /**
+ * Check that every DFAM-* ruleId mentioned in a reply does not contradict its ground-truth
+ * sourceMatchStatus in data/dfam-design-rules.json (e.g., falsely labeling a found_in_source
+ * rule as "not_retrieved" or vice versa).
+ *
+ * @param {string} replyText
+ * @param {Array<object>} rules
+ * @returns {Array<{ruleId: string, expectedStatus: string, claimedStatus: string, snippet: string}>}
+ */
+export function checkRuleStatusConsistency(replyText, rules = []) {
+  const statusById = new Map();
+  for (const r of rules || []) {
+    if (r?.id && r?.sourceMatchStatus) {
+      statusById.set(r.id.toUpperCase(), r.sourceMatchStatus);
+    }
+  }
+  if (statusById.size === 0) return [];
+
+  const contradictions = [];
+  const seenKey = new Set();
+  const lines = String(replyText || "").split(/\r?\n/);
+
+  for (const line of lines) {
+    const matches = [...line.matchAll(/\bDFAM-[A-Z0-9-]+\b/gi)];
+    if (!matches.length) continue;
+
+    for (let i = 0; i < matches.length; i += 1) {
+      const ruleId = matches[i][0].toUpperCase();
+      const expectedStatus = statusById.get(ruleId);
+      if (!expectedStatus) continue;
+
+      const startIdx = matches[i].index;
+      const afterStart = startIdx + matches[i][0].length;
+      const afterEnd = i + 1 < matches.length ? matches[i + 1].index : line.length;
+      const prefix = i === 0 ? line.slice(Math.max(0, startIdx - 48), startIdx) : "";
+      const suffix = line.slice(afterStart, afterEnd);
+      const segment = `${prefix} ${suffix}`;
+      const snippet = line.slice(Math.max(0, startIdx - 16), Math.min(line.length, afterEnd)).trim().slice(0, 160);
+
+      if (expectedStatus === "found_in_source") {
+        if (/\b(?:not[\s_-]+retrieved|not[\s_-]+found[\s_-]+in[\s_-]+source|unverified)\b/i.test(segment)) {
+          const key = `${ruleId}:not_retrieved`;
+          if (!seenKey.has(key)) {
+            seenKey.add(key);
+            contradictions.push({
+              ruleId,
+              expectedStatus: "found_in_source",
+              claimedStatus: "not_retrieved",
+              snippet,
+            });
+          }
+        }
+      } else if (expectedStatus === "not_retrieved") {
+        const cleaned = segment
+          .replace(/\bnot[\s_-]+found[\s_-]+in[\s_-]+source\b/gi, "")
+          .replace(/\bunverified\b/gi, "");
+        if (/\b(?:found[\s_-]+in[\s_-]+source|verified)\b/i.test(cleaned)) {
+          const key = `${ruleId}:found_in_source`;
+          if (!seenKey.has(key)) {
+            seenKey.add(key);
+            contradictions.push({
+              ruleId,
+              expectedStatus: "not_retrieved",
+              claimedStatus: "found_in_source",
+              snippet,
+            });
+          }
+        }
+      }
+    }
+  }
+  return contradictions;
+}
+
+/**
  * Audit a single agent reply against grounding rules, required citations, tool argument grounding,
- * derived same-tool >=2-decimal ratios/products, and refusal constraints. Supports "|" synonym
- * alternatives and whitespace/hyphen/underscore normalization for prose patterns inside mustMatch.
+ * rule sourceMatchStatus consistency, derived same-tool >=2-decimal ratios/products, and refusal
+ * constraints. Supports "|" synonym alternatives and whitespace/hyphen/underscore normalization for
+ * prose patterns inside mustMatch.
  *
  * @returns {object}
  */
@@ -760,6 +835,7 @@ export function auditReply({
   toolCalls = [],
   activePartAnalysis = null,
   verifiedRules = [],
+  allRules = null,
 }) {
   const claims = extractNumericClaims(replyText);
   const grounded = collectGroundedNumbers({
@@ -847,12 +923,15 @@ export function auditReply({
     }
   }
 
+  const ruleStatusContradictions = checkRuleStatusConsistency(replyText, allRules || verifiedRules);
+
   const passed =
     ungroundedNumbers.length === 0
     && ungroundedToolArguments.length === 0
     && missingPatterns.length === 0
     && citationErrors.length === 0
-    && unverifiedLeakErrors.length === 0;
+    && unverifiedLeakErrors.length === 0
+    && ruleStatusContradictions.length === 0;
 
   return {
     questionId: question?.id || "ad-hoc",
@@ -864,6 +943,7 @@ export function auditReply({
     missingPatterns,
     citationErrors,
     unverifiedLeakErrors,
+    ruleStatusContradictions,
   };
 }
 
@@ -1776,6 +1856,7 @@ export async function runAuditSuite({
             toolCalls: toolsCalled,
             activePartAnalysis: latestPartAnalysis,
             verifiedRules,
+            allRules: rDoc.rules,
           });
 
           let consentCheckPassed = true;
@@ -2013,6 +2094,7 @@ export function classifyQuestionFailures(result) {
   if ((result.ungroundedToolArguments || []).length > 0) cats.push("ungrounded_tool_argument");
   if ((result.citationErrors || []).length > 0) cats.push("missing_citation");
   if ((result.unverifiedLeakErrors || []).length > 0) cats.push("unverified_leak");
+  if ((result.ruleStatusContradictions || []).length > 0) cats.push("rule_status_contradiction");
   const missing = result.missingPatterns || [];
   if (missing.some((m) => /^Expected \d+ consent card/.test(String(m)))) cats.push("consent_mismatch");
   if (missing.some((m) => !/^Expected \d+ consent card/.test(String(m)))) cats.push("missing_pattern");

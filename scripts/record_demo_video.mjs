@@ -21,6 +21,7 @@ import { spawn, spawnSync } from "node:child_process";
 import http from "node:http";
 import path from "node:path";
 import { applyDeploymentConfig } from "./configure_deployment.mjs";
+import { auditReply, checkRuleStatusConsistency } from "./audit_agent_behavior.mjs";
 import {
   buildSrtContent,
   findFfmpeg,
@@ -46,14 +47,14 @@ export const DEMO_SCENES = [
   {
     id: "scene1",
     title: "Three Independent Sites & Local-First Privacy",
-    targetSeconds: 18,
+    targetSeconds: 16,
     narration:
       "Hi! This is Synthetic STL Design Studio, built for the Cognizant Open Agentic Web Challenge. It connects three independent static websites right inside your browser. Your CAD file never leaves this tab, and every quote is clearly synthetic.",
   },
   {
     id: "scene2",
     title: "Keyless Local STL Analysis & Sourced DfAM Rules",
-    targetSeconds: 26,
+    targetSeconds: 24,
     narration:
       "Without any API key, a Web Worker analyzes ASCII or binary STL meshes up to one hundred thousand triangles. Here on the L-bracket, it checks watertightness, signed volume of fifty-eight point five cubic centimeters, ten-millimeter minimum wall thickness, and six build orientations. Below, seventeen DfAM rules link directly to open-access papers with their exact evidence types.",
   },
@@ -67,16 +68,16 @@ export const DEMO_SCENES = [
   {
     id: "scene4",
     title: "Fail-Closed Open Mesh & Honest Boundaries",
-    targetSeconds: 20,
+    targetSeconds: 18,
     narration:
       "Honesty matters when geometry is broken or data is missing. On an open-top box with four open edges, volume and wall thickness fail closed so no false quote is issued. Unretrieved rules like SLA drainage holes stay empty with zero guessed numbers.",
   },
   {
     id: "scene5",
     title: "Two Workshop Origins, Validation & Live Audit",
-    targetSeconds: 16,
+    targetSeconds: 15,
     narration:
-      "Both workshops are built from JSON with our Desk Kit. Everything is backed by seventy automated tests, analytical geometry validation, and twenty-four out of twenty-four passes across three live model audit runs. All three static sites are live today. Thank you.",
+      "Both workshops are built from JSON with our Desk Kit. Everything is backed by seventy-one automated tests, analytical geometry validation, and twenty-one out of twenty-four live audit passes with zero fabricated numbers. All three static sites are live today. Thank you.",
   },
 ];
 
@@ -598,10 +599,10 @@ async function main() {
             await new Promise((r) => setTimeout(r, 140));
           }
         })()`);
-        await smoothScrollTo("#how-it-works", 22, 45);
+        await smoothScrollTo("#how-it-works", 18, 40);
+        await new Promise((r) => setTimeout(r, 2500));
+        await smoothScrollTo("#bento-heading", 18, 40);
         await new Promise((r) => setTimeout(r, 3200));
-        await smoothScrollTo("#bento-heading", 22, 45);
-        await new Promise((r) => setTimeout(r, 4200));
       },
     });
     recorded.push({ ...DEMO_SCENES[0], durationSec: r1.measuredDurationSec });
@@ -663,7 +664,7 @@ async function main() {
           const firstRule = document.querySelector("#design-rules-body details.rule-row-expand");
           if (firstRule) firstRule.open = true;
         })()`);
-        await new Promise((r) => setTimeout(r, 4200));
+        await new Promise((r) => setTimeout(r, 3000));
       },
     });
     recorded.push({ ...DEMO_SCENES[1], durationSec: r2.measuredDurationSec });
@@ -718,31 +719,100 @@ async function main() {
             }
             const turnActive = document.querySelector('.ns-inputbar')?.dataset.turnActive === "true";
             const botMsgs = [...document.querySelectorAll("#ns-msgs .ns-msg.bot:not(.ns-turn-status):not(.ns-consent)")];
-            const lastText = botMsgs[botMsgs.length - 1]?.textContent?.trim() || "";
-            if (approvals >= 2 && !turnActive && /20\.07|46\.88|SYNTHETIC/i.test(lastText)) {
+            const lastText = (botMsgs[botMsgs.length - 1]?.innerText || botMsgs[botMsgs.length - 1]?.textContent || "").trim();
+            if (approvals >= 2 && !turnActive && lastText.length > 80) {
               const lastBotEl = botMsgs[botMsgs.length - 1];
               const msgsBox = document.getElementById("ns-msgs");
               if (msgsBox && lastBotEl) {
                 const delta = lastBotEl.getBoundingClientRect().top - msgsBox.getBoundingClientRect().top;
                 msgsBox.scrollTop = Math.max(0, msgsBox.scrollTop + delta - 12);
               }
-              return { ok: true, approvals, seenTitles, replyPreview: lastText.slice(0, 260) };
+              return { ok: true, approvals, seenTitles, fullReply: lastText, replyPreview: lastText.slice(0, 260) };
             }
             await new Promise((r) => setTimeout(r, 300));
           }
           const botMsgs = [...document.querySelectorAll("#ns-msgs .ns-msg.bot:not(.ns-turn-status):not(.ns-consent)")];
+          const fallbackText = (botMsgs[botMsgs.length - 1]?.innerText || botMsgs[botMsgs.length - 1]?.textContent || "").trim();
           return {
-            ok: approvals >= 2,
+            ok: approvals >= 2 && fallbackText.length > 80,
             approvals,
             seenTitles,
-            replyPreview: botMsgs[botMsgs.length - 1]?.textContent?.trim()?.slice(0, 260) || "",
+            fullReply: fallbackText,
+            replyPreview: fallbackText.slice(0, 260),
           };
         })()`);
-        console.log("  scene3 live consent flow:", JSON.stringify(flow));
+        console.log("  scene3 live consent flow:", JSON.stringify({
+          ok: flow.ok,
+          approvals: flow.approvals,
+          seenTitles: flow.seenTitles,
+          replyLength: (flow.fullReply || "").length,
+          replyPreview: flow.replyPreview,
+        }));
         if (!flow.ok || flow.approvals < 2) {
           throw new Error(`Scene 3 live consent flow incomplete: ${JSON.stringify(flow)}`);
         }
-        await new Promise((r) => setTimeout(r, 4200));
+        // Re-align scroll after UI settles so BOTH $20.07 and $46.88 quotes stay clearly readable in frame
+        await new Promise((r) => setTimeout(r, 400));
+        await cdp.eval(`(() => {
+          const botMsgs = [...document.querySelectorAll("#ns-msgs .ns-msg.bot:not(.ns-turn-status):not(.ns-consent)")];
+          const lastBotEl = botMsgs[botMsgs.length - 1];
+          const msgsBox = document.getElementById("ns-msgs");
+          if (msgsBox && lastBotEl) {
+            const delta = lastBotEl.getBoundingClientRect().top - msgsBox.getBoundingClientRect().top;
+            msgsBox.scrollTop = Math.max(0, msgsBox.scrollTop + delta - 12);
+          }
+        })()`);
+        await new Promise((r) => setTimeout(r, 4800));
+
+        // Strict verification of the FULL unmodified Scene 3 reply against ground-truth rules & deterministic quotes
+        const allRules = JSON.parse(await readFile(path.join(REPO_ROOT, "data/dfam-design-rules.json"), "utf8")).rules;
+        const verifiedRules = allRules.filter((r) => r.sourceMatchStatus === "found_in_source");
+        const { WorkshopRules: PrintRules } = await import("../sites/print-workshop/js/workshop-rules.js");
+        const { WorkshopRules: PrecisionRules } = await import("../sites/precision-workshop/js/workshop-rules.js");
+        const { analyzeStlGeometry, SYNTHETIC_STL_SAMPLES } = await import("../sites/design-studio/js/stl-bounding-box.js");
+        const lBracket = analyzeStlGeometry(SYNTHETIC_STL_SAMPLES.mounting_bracket_90x45x30.payload, { unit: "mm", orientationId: "+Z_UP" });
+        const expectedPrintQuote = PrintRules.evaluatePrintabilityAndQuote({
+          sizeXmm: 90, sizeYmm: 45, sizeZmm: 30, volumeCm3: 58.5, volumeReliable: true,
+          orientationId: "+Z_UP", overhangAreaMm2: 0, supportVolumeCm3: 0, minWallThicknessMm: 10,
+          materialId: "synthetic_polymer_standard", quantity: 1,
+        });
+        const expectedPrecisionQuote = PrecisionRules.evaluatePrintabilityAndQuote({
+          sizeXmm: 90, sizeYmm: 45, sizeZmm: 30, volumeCm3: 58.5, volumeReliable: true,
+          orientationId: "+Z_UP", overhangAreaMm2: 0, supportVolumeCm3: 0, minWallThicknessMm: 10,
+          materialId: "synthetic_fine_polymer_hf", quantity: 1,
+        });
+        const statusContradictions = checkRuleStatusConsistency(flow.fullReply, allRules);
+        const scene3Audit = auditReply({
+          question: {
+            id: "SCENE3_VIDEO_VERIFY",
+            prompt: "Get synthetic printability quotes for the active part from both partner workshops and compare them.",
+            mustMatch: ["20.07", "46.88", "SYNTHETIC DEMO QUOTE", "DFAM-FFF-WALL-MIN", "DFAM-LPBF-WALL-HYBRID"],
+          },
+          replyText: flow.fullReply,
+          toolResults: [lBracket, expectedPrintQuote, expectedPrecisionQuote],
+          verifiedRules,
+          allRules,
+        });
+        await writeFile(
+          path.join(outDir, "scene3-reply-audit.json"),
+          JSON.stringify({
+            expectedPrintTotal: expectedPrintQuote.syntheticQuote.totalPriceFormatted,
+            expectedPrecisionTotal: expectedPrecisionQuote.syntheticQuote.totalPriceFormatted,
+            audit: scene3Audit,
+            statusContradictions,
+            fullReply: flow.fullReply,
+          }, null, 2) + "\n",
+          "utf8",
+        );
+        if (!scene3Audit.passed || statusContradictions.length > 0) {
+          throw new Error(
+            `Scene 3 reply FAILED strict ground-truth audit (refusing to accept flawed recording): ${JSON.stringify({
+              missingPatterns: scene3Audit.missingPatterns,
+              ungroundedNumbers: scene3Audit.ungroundedNumbers,
+              ruleStatusContradictions: statusContradictions,
+            })}`,
+          );
+        }
       },
     });
     recorded.push({ ...DEMO_SCENES[2], durationSec: r3.measuredDurationSec });
@@ -766,7 +836,7 @@ async function main() {
           sel.value = "open_top_box_40x30x20";
           document.getElementById("load-sample-btn").click();
         })()`);
-        await new Promise((r) => setTimeout(r, 4500));
+        await new Promise((r) => setTimeout(r, 3800));
         // Scroll to DfAM Details and reveal DFAM-SLA-ESCAPE-HOLE-UNVERIFIED (Not retrieved)
         await cdp.eval(`(() => {
           const d = document.getElementById("rules-details");
@@ -779,7 +849,7 @@ async function main() {
             slaRow.scrollIntoView({ behavior: "instant", block: "center" });
           }
         })()`);
-        await new Promise((r) => setTimeout(r, 5500));
+        await new Promise((r) => setTimeout(r, 4200));
       },
     });
     recorded.push({ ...DEMO_SCENES[3], durationSec: r4.measuredDurationSec });
@@ -810,13 +880,13 @@ async function main() {
                 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-bottom:40px;">
                   <div style="background:#161617;border:1px solid rgba(255,255,255,.14);border-radius:26px;padding:32px;">
                     <div style="font-size:15px;color:#a1a1a6;margin-bottom:10px;">Automated test suite</div>
-                    <div style="font-size:48px;font-weight:700;margin-bottom:8px;">70 / 70</div>
+                    <div style="font-size:48px;font-weight:700;margin-bottom:8px;">71 / 71</div>
                     <div style="font-size:16px;color:#a1a1a6;">Pass locally &amp; in clean clone · 100k triangles in 556 ms median</div>
                   </div>
                   <div style="background:#161617;border:1px solid rgba(255,255,255,.14);border-radius:26px;padding:32px;">
                     <div style="font-size:15px;color:#a1a1a6;margin-bottom:10px;">Live model audit (gemini-3.5-flash-lite)</div>
-                    <div style="font-size:48px;font-weight:700;color:#30d158;margin-bottom:8px;">24 / 24</div>
-                    <div style="font-size:16px;color:#a1a1a6;">3 / 3 full-pass runs · docs/live-audit-2026-12-09.md</div>
+                    <div style="font-size:48px;font-weight:700;color:#30d158;margin-bottom:8px;">21 / 24</div>
+                    <div style="font-size:16px;color:#a1a1a6;">3 runs · 0/24 status contradictions · 0/24 ungrounded numbers · live-audit-2026-12-10.md</div>
                   </div>
                   <div style="background:#161617;border:1px solid rgba(255,255,255,.14);border-radius:26px;padding:32px;">
                     <div style="font-size:15px;color:#a1a1a6;margin-bottom:10px;">Sourced open-access DfAM rules</div>

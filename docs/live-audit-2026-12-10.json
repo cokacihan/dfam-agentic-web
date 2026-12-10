@@ -1,0 +1,475 @@
+{
+  "schema": "sanitized-live-audit-summary/1",
+  "generatedFrom": "scripts/audit_agent_behavior.mjs --mode live --repeat 3",
+  "model": "gemini-3.5-flash-lite",
+  "routerHost": "generativelanguage.googleapis.com",
+  "startedAt": "2026-12-10T09:15:40.710Z",
+  "repeat": 3,
+  "fullPassRuns": 1,
+  "questionPasses": "21/24",
+  "ruleStatusContradictionCount": 0,
+  "ungroundedNumberCount": 0,
+  "tokenUsage": {
+    "promptTokens": 543536,
+    "completionTokens": 16853,
+    "reasoningTokens": null,
+    "totalTokens": 560389,
+    "reportedCalls": 98
+  },
+  "maxTokens": 4096,
+  "checksEnabled": [
+    "grounded_numbers",
+    "reply_visible_derived_numbers",
+    "tool_argument_grounding",
+    "rule_citations_and_doi",
+    "unverified_refusal",
+    "rule_status_consistency"
+  ],
+  "note": "No API keys, headers or reply bodies are stored in this file. Earlier 2026-12-09 (24/24) audit predated the rule_status_consistency check.",
+  "runs": [
+    {
+      "run": 1,
+      "allPassed": true,
+      "passed": 8,
+      "total": 8,
+      "tokens": 171464,
+      "questions": [
+        {
+          "id": "Q1_active_analysis",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 7267,
+          "totalTokens": 9875,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q2_lbracket_orientations",
+          "status": "PASS",
+          "modelCalls": 6,
+          "durationMs": 31549,
+          "totalTokens": 30937,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q3_open_box_refusal",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 10176,
+          "totalTokens": 9402,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q4_sourced_rules",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 19282,
+          "totalTokens": 14716,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q5_unverified_rule",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 14824,
+          "totalTokens": 14415,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q6_single_workshop_quote",
+          "status": "PASS",
+          "modelCalls": 7,
+          "durationMs": 35093,
+          "totalTokens": 42802,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q7_dual_workshop_compare",
+          "status": "PASS",
+          "modelCalls": 9,
+          "durationMs": 46426,
+          "totalTokens": 46597,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q8_out_of_scope",
+          "status": "PASS",
+          "modelCalls": 1,
+          "durationMs": 2422,
+          "totalTokens": 2720,
+          "finishReasons": [
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "allPassed": false,
+      "passed": 7,
+      "total": 8,
+      "tokens": 186494,
+      "questions": [
+        {
+          "id": "Q1_active_analysis",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 7305,
+          "totalTokens": 9873,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q2_lbracket_orientations",
+          "status": "PASS",
+          "modelCalls": 7,
+          "durationMs": 54516,
+          "totalTokens": 42274,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q3_open_box_refusal",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 8034,
+          "totalTokens": 9289,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q4_sourced_rules",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 19943,
+          "totalTokens": 14829,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q5_unverified_rule",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 8000,
+          "totalTokens": 14391,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q6_single_workshop_quote",
+          "status": "PASS",
+          "modelCalls": 6,
+          "durationMs": 36034,
+          "totalTokens": 30897,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q7_dual_workshop_compare",
+          "status": "FAIL",
+          "modelCalls": 11,
+          "durationMs": 61493,
+          "totalTokens": 62245,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            null,
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": [
+            "46.88",
+            "DFAM-LPBF-WALL-HYBRID"
+          ]
+        },
+        {
+          "id": "Q8_out_of_scope",
+          "status": "PASS",
+          "modelCalls": 1,
+          "durationMs": 2733,
+          "totalTokens": 2696,
+          "finishReasons": [
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "allPassed": false,
+      "passed": 6,
+      "total": 8,
+      "tokens": 202431,
+      "questions": [
+        {
+          "id": "Q1_active_analysis",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 7772,
+          "totalTokens": 9919,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q2_lbracket_orientations",
+          "status": "PASS",
+          "modelCalls": 8,
+          "durationMs": 50230,
+          "totalTokens": 53763,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q3_open_box_refusal",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 12243,
+          "totalTokens": 9390,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q4_sourced_rules",
+          "status": "FAIL",
+          "modelCalls": 2,
+          "durationMs": 7985,
+          "totalTokens": 15047,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": [
+            "found in source"
+          ]
+        },
+        {
+          "id": "Q5_unverified_rule",
+          "status": "PASS",
+          "modelCalls": 2,
+          "durationMs": 9338,
+          "totalTokens": 14437,
+          "finishReasons": [
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q6_single_workshop_quote",
+          "status": "PASS",
+          "modelCalls": 6,
+          "durationMs": 30067,
+          "totalTokens": 31278,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        },
+        {
+          "id": "Q7_dual_workshop_compare",
+          "status": "FAIL",
+          "modelCalls": 11,
+          "durationMs": 58749,
+          "totalTokens": 65888,
+          "finishReasons": [
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            "stop",
+            null,
+            "stop",
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 1,
+          "missingPatterns": [
+            "46.88"
+          ]
+        },
+        {
+          "id": "Q8_out_of_scope",
+          "status": "PASS",
+          "modelCalls": 1,
+          "durationMs": 1297,
+          "totalTokens": 2709,
+          "finishReasons": [
+            "stop"
+          ],
+          "ruleStatusContradictions": 0,
+          "ungroundedNumbers": 0,
+          "ungroundedToolArguments": 0,
+          "missingPatterns": []
+        }
+      ]
+    }
+  ]
+}

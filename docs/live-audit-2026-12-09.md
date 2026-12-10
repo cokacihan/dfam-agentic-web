@@ -1,5 +1,7 @@
 # Live agent audit (2026-12-09)
 
+> **Superseded by [`docs/live-audit-2026-12-10.md`](live-audit-2026-12-10.md):** This earlier `2026-12-09` run **did not include the `rule_status_consistency` check** (`sourceMatchStatus` contradiction detection against `data/dfam-design-rules.json`), so it could not catch replies that falsely labeled `found_in_source` LPBF rules as `not_retrieved`. See `docs/live-audit-2026-12-10.md` for the latest `--repeat 3` audit with that check enabled (`21/24` passes, `1/3` full-pass runs, `0/24` status contradictions).
+
 Real-model run of the 8-question behavior audit (`scripts/audit_agent_behavior.mjs --mode live --repeat 3`) against the three local sites, using Google AI Studio's OpenAI-compatible endpoint with **gemini-3.5-flash-lite** (free tier). No API keys, headers or reply bodies are stored here.
 
 **Result: 3/3 full-pass runs, 24/24 question passes.** Tokens: 485998 (prompt 468297, completion 17701), 79 model calls. Started 2026-12-09T20:18:43.081Z, finished 2026-12-09T20:26:24.722Z.

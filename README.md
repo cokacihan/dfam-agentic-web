@@ -14,7 +14,7 @@
 - **Your CAD never leaves the tab.** STL files are analysed in a Web Worker in the browser: bounds, watertightness, signed volume, wall thickness, overhang and six build orientations, with explicit "not measured" limits.
 - **Sourced rules, not guesses.** 17 DfAM limits are matched verbatim to open-access papers (DOI, evidence type, scope); one rule stays marked `not_retrieved` and carries no number.
 - **Agents that ask first.** Three origins talk to each other as an open agentic web; every cross-origin call needs a consent card, and the quotes are labelled synthetic demo quotes.
-- **Measured behaviour.** A [live audit](docs/live-audit-2026-12-09.md) with a real model passed 3/3 runs (24/24 questions) after failures were found and fixed; the history of failed runs is included. Three runs and one small model are a stability indication, not a guarantee.
+- **Measured behaviour.** The latest [live audit (2026-12-10)](docs/live-audit-2026-12-10.md) with `gemini-3.5-flash-lite` (`--repeat 3`, including strict `sourceMatchStatus` contradiction detection) passed `21/24` question slots (`1/3` full-pass runs: `8/8`, `7/8`, `6/8`) with `0/24` rule-status contradictions and `0/24` ungrounded numbers; the full history of runs (including the earlier [`2026-12-09`](docs/live-audit-2026-12-09.md) `24/24` run that predated the rule-status contradiction check) is documented transparently. Three runs on one small free-tier model are a stability snapshot, not a guarantee.
 - **Honest scope.** All data and prices are synthetic; no real machine, process or commercial offer is implied (see [Limitations](docs/LIMITATIONS.md)).
 
 Three linked, static, open agentic websites built in plain ES-module JavaScript and Node.js 24 strictly conforming to the [Worldwide Agentic Web MVP Spec (Profile 0.3)](https://github.com/cognizant-ai-labs/agentic-web/blob/84e1350dca109f7d7da204ea9e4535e332b974ab/docs/worldwide_agentic_web_mvp_spec.md) and the official `agentify-website` skill.
@@ -146,7 +146,8 @@ node vendor/agentic-web/skills/agentify-website/scripts/build_network.mjs sites/
 node vendor/agentic-web/skills/agentify-website/scripts/build_network.mjs sites/print-workshop/print_workshop_assistant.hocon --manifest sites/print-workshop/agent-manifest.json --check
 node vendor/agentic-web/skills/agentify-website/scripts/build_network.mjs sites/precision-workshop/precision_workshop_assistant.hocon --manifest sites/precision-workshop/agent-manifest.json --check
 
-# 3. Run full Node test suite (geometry, Desk Kit, 3-origin bridge, audit, deployment config, a11y/docs)
+# 3. Run the project's full Node test suite (71 tests across tests/ and sites/*/tests/).
+# Note: always pass these explicit globs — bare `node --test` also discovers the vendored skill template test under vendor/.
 node --test "tests/*.test.mjs" "sites/*/tests/*.test.mjs"
 
 # 4. Verify rule DOIs and verbatim excerpts live against NCBI PMC E-utilities XML (optional network check)

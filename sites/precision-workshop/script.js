@@ -130,7 +130,7 @@ class WorkshopPage {
       materials: WorkshopRules.listMaterials(),
       minWallRuleId: WorkshopRules.MIN_WALL_RULE_ID,
       overhangRuleId: WorkshopRules.OVERHANG_RULE_ID,
-      designRules: WorkshopRules.listDesignRules(),
+      designRules: WorkshopRules.listDesignRulesCompact(),
       currentInputs: this.currentInputs,
       latestEvaluation: this.latestEvaluation,
       notMeasured: WorkshopRules.NOT_MEASURED_NOTES,

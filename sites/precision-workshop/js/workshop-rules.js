@@ -139,6 +139,35 @@ export class WorkshopRules {
   }
 
   /**
+   * Compact, high-signal DfAM rule list for agent tool payloads (omits long verbatim
+   * excerpts and nested sources[] arrays so sourceMatchStatus and DOI remain immediately
+   * visible without inflating prompt tokens).
+   *
+   * @param {boolean} [includeAll=false]
+   * @returns {object[]}
+   */
+  static listDesignRulesCompact(includeAll = false) {
+    return WorkshopRules.listDesignRules(includeAll).map((r) => ({
+      id: r.id,
+      feature: r.feature,
+      processFamily: r.processFamily,
+      process: r.process,
+      material: r.material,
+      operator: r.operator,
+      value: r.value,
+      unit: r.unit,
+      evidenceType: r.evidenceType,
+      evidenceTypeLabel: r.evidenceTypeLabel,
+      scope: r.scope,
+      scopeLabel: r.scopeLabel,
+      condition: r.condition,
+      doiOrUrl: r.doiOrUrl,
+      sourceMatchStatus: r.sourceMatchStatus,
+      sourceMatchLabel: r.sourceMatchLabel,
+    }));
+  }
+
+  /**
    * Look up a sourced DfAM rule by ID.
    *
    * @param {string} ruleId
@@ -523,11 +552,15 @@ export class WorkshopRules {
         overhangRule: overhangRule
           ? {
             ruleId: overhangRule.id,
+            feature: overhangRule.feature,
+            process: overhangRule.process,
             operator: overhangRule.operator,
             thresholdValue: overhangRule.value,
             unit: overhangRule.unit,
             evidenceType: overhangRule.evidenceType,
+            evidenceTypeLabel: overhangRule.evidenceTypeLabel,
             scope: overhangRule.scope,
+            scopeLabel: overhangRule.scopeLabel,
             material: overhangRule.material,
             condition: overhangRule.condition,
             doiOrUrl: overhangRule.doiOrUrl,

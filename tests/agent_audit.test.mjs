@@ -1371,3 +1371,84 @@ test("Phase 11: --repeat stability suite measures per-question pass rate, failur
     await rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("Audit rule: reply contradicting data/dfam-design-rules.json sourceMatchStatus FAILS (including Q7)", async () => {
+  const rulesDoc = JSON.parse(await readFile(path.join(ROOT, "data/dfam-design-rules.json"), "utf8"));
+  const allRules = rulesDoc.rules;
+  const verifiedRules = allRules.filter((r) => r.sourceMatchStatus === "found_in_source");
+
+  const q7 = {
+    id: "Q7_dual_workshop_compare",
+    prompt: "Compare synthetic printability and quotes for mounting_bracket_90x45x30 (+Z_UP, 1 unit).",
+    mustMatch: ["20.07", "46.88", "DFAM-FFF-WALL-MIN", "DFAM-LPBF-WALL-HYBRID"],
+  };
+  const q7ToolResults = [
+    { totalPriceFormatted: "$20.07 (synthetic)", trueVolumeCm3: 58.5, minWallThicknessMm: 10 },
+    { totalPriceFormatted: "$46.88 (synthetic)", trueVolumeCm3: 58.5, minWallThicknessMm: 10 },
+  ];
+
+  // Exact regression seen in scene3.mp4: 6 found_in_source LPBF rules falsely labeled not_retrieved
+  const falseNotRetrievedReply = [
+    "SYNTHETIC DEMO QUOTE: Synthetic Additive Workshop $20.07 (DFAM-FFF-WALL-MIN: Found in source; https://doi.org/10.3390/polym13040635).",
+    "Synthetic Precision Workshop $46.88:",
+    "- DFAM-LPBF-WALL-HYBRID: Found in source (https://doi.org/10.3390/ma14195753).",
+    "- DFAM-LPBF-OVERHANG-40: Found in source (https://doi.org/10.3390/ma15196632).",
+    "- DFAM-LPBF-CYL-MIN: not_retrieved",
+    "- DFAM-LPBF-UNSUP-OVERHANG-LEN: not_retrieved",
+    "- DFAM-LPBF-GAP-MIN: not_retrieved",
+    "- DFAM-LPBF-BORE-UNSUP-MAX: not_retrieved",
+    "- DFAM-LPBF-CHANNEL-MIN: not_retrieved",
+    "- DFAM-LPBF-MOVING-CLEARANCE: not_retrieved",
+    "- DFAM-SLA-ESCAPE-HOLE-UNVERIFIED: not_retrieved",
+  ].join("\n");
+
+  const badRes = auditReply({
+    question: q7,
+    replyText: falseNotRetrievedReply,
+    toolResults: q7ToolResults,
+    verifiedRules,
+    allRules,
+  });
+  assert.equal(badRes.passed, false, "Falsely calling found_in_source LPBF rules not_retrieved MUST FAIL");
+  assert.equal(badRes.ruleStatusContradictions.length, 6);
+  assert.deepEqual(
+    badRes.ruleStatusContradictions.map((c) => c.ruleId),
+    [
+      "DFAM-LPBF-CYL-MIN",
+      "DFAM-LPBF-UNSUP-OVERHANG-LEN",
+      "DFAM-LPBF-GAP-MIN",
+      "DFAM-LPBF-BORE-UNSUP-MAX",
+      "DFAM-LPBF-CHANNEL-MIN",
+      "DFAM-LPBF-MOVING-CLEARANCE",
+    ],
+  );
+
+  // Reverse contradiction: calling DFAM-SLA-ESCAPE-HOLE-UNVERIFIED "found in source" MUST ALSO FAIL
+  const falseFoundRes = auditReply({
+    question: { id: "Q5_unverified_rule", prompt: "SLA rule?", mustMatch: ["DFAM-SLA-ESCAPE-HOLE-UNVERIFIED"] },
+    replyText: "- DFAM-SLA-ESCAPE-HOLE-UNVERIFIED: found in source.",
+    toolResults: [],
+    verifiedRules,
+    allRules,
+  });
+  assert.equal(falseFoundRes.passed, false, "Falsely calling not_retrieved SLA rule found_in_source MUST FAIL");
+  assert.equal(falseFoundRes.ruleStatusContradictions.length, 1);
+  assert.equal(falseFoundRes.ruleStatusContradictions[0].ruleId, "DFAM-SLA-ESCAPE-HOLE-UNVERIFIED");
+
+  // Clean truthful Q7 reply MUST PASS
+  const cleanRes = auditReply({
+    question: q7,
+    replyText: [
+      "SYNTHETIC DEMO QUOTE: Synthetic Additive Workshop $20.07 (DFAM-FFF-WALL-MIN: Found in source; https://doi.org/10.3390/polym13040635).",
+      "Synthetic Precision Workshop $46.88:",
+      "- DFAM-LPBF-WALL-HYBRID: Found in source (https://doi.org/10.3390/ma14195753).",
+      "- DFAM-LPBF-OVERHANG-40: Found in source (https://doi.org/10.3390/ma15196632).",
+      "- DFAM-SLA-ESCAPE-HOLE-UNVERIFIED: not_retrieved.",
+    ].join("\n"),
+    toolResults: q7ToolResults,
+    verifiedRules,
+    allRules,
+  });
+  assert.equal(cleanRes.passed, true);
+  assert.deepEqual(cleanRes.ruleStatusContradictions, []);
+});
